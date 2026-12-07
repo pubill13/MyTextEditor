@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
@@ -76,6 +77,7 @@ internal static class DocumentPanesVerification
                 Check(window.Documents.Count == remaining, $"Repeated Ctrl+W: expected {remaining}, actual {window.Documents.Count}, selected={Field<TabControl>(window, "DocumentTabs").SelectedIndex}, focus={System.Windows.Input.Keyboard.FocusedElement?.GetType().Name}");
             }
             Console.WriteLine("PASS split/unsplit native editors, active-pane Undo, document preservation and three consecutive Ctrl+W closes");
+            VerifyDocumentTabSession(window);
             return 0;
         }
         finally
@@ -84,6 +86,65 @@ internal static class DocumentPanesVerification
             foreach (var document in window.Documents) document.Editor.ReleaseResources();
             Set(window, "_allowClose", true); window.Close(); app.Shutdown();
         }
+    }
+
+    private static void VerifyDocumentTabSession(MainWindow window)
+    {
+        var directory = Directory.CreateTempSubdirectory("OmniEdit-tab-session-");
+        var first = Path.Combine(directory.FullName, "first.txt");
+        var second = Path.Combine(directory.FullName, "second.txt");
+        var third = Path.Combine(directory.FullName, "third.txt");
+        var missing = Path.Combine(directory.FullName, "missing.txt");
+        foreach (var path in new[] { first, second, third, missing }) File.WriteAllText(path, Path.GetFileName(path));
+        MainWindow? restarted = null;
+        try
+        {
+            WaitFor(window.OpenStartupFilesAsync([second, first, missing, third]));
+            Call(window, "SetDocumentSplit", true);
+            var active = window.Documents.Single(document => document.FilePath == third);
+            Call(window, "MoveToPane", active, true);
+            Call(window, "NewDocument", "", null);
+            var session = (DocumentTabSession)Call(window, "CaptureDocumentTabSession", active)!;
+            File.Delete(missing);
+
+            restarted = (MainWindow)Activator.CreateInstance(typeof(MainWindow), Private, null, [false], null)!;
+            restarted.ShowInTaskbar = false;
+            Set(restarted, "_settingsReady", false);
+            Call(restarted, "StopFileSync");
+            Field<UserSettings>(restarted, "_settings").DocumentTabs =
+                JsonSerializer.Deserialize<DocumentTabSession>(JsonSerializer.Serialize(session))!;
+            restarted.Show();
+            WaitFor((Task)Call(restarted, "RestoreDocumentTabsAsync")!);
+            Check(restarted.LeftDocuments.Select(document => document.FilePath).SequenceEqual(new[] { second, first }) &&
+                restarted.RightDocuments.Select(document => document.FilePath).SequenceEqual(new[] { third }),
+                "Restart must restore saved tabs in pane order and skip missing files and untitled buffers");
+            Check(((DocumentViewModel?)typeof(MainWindow).GetProperty("CurrentDocument", Private)!.GetValue(restarted))?.FilePath == third &&
+                restarted.Documents.All(document => document.Text == Path.GetFileName(document.FilePath) && !document.IsModified),
+                "Restart must select the former active tab and load saved disk content");
+            Console.WriteLine("PASS restart document tabs, order, split, active tab and missing/untitled files");
+        }
+        finally
+        {
+            if (restarted is not null)
+            {
+                foreach (var document in restarted.Documents) document.Editor.ReleaseResources();
+                Set(restarted, "_allowClose", true);
+                restarted.Close();
+            }
+            foreach (var file in new[] { first, second, third, missing }) File.Delete(file);
+            directory.Delete();
+        }
+    }
+
+    private static void WaitFor(Task task)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!task.IsCompleted)
+        {
+            if (watch.Elapsed > TimeSpan.FromSeconds(20)) throw new TimeoutException("Document tab restore timed out");
+            Pump();
+        }
+        task.GetAwaiter().GetResult();
     }
 
     private static void VerifyTabReorder(MainWindow window, DocumentViewModel first, DocumentViewModel second)

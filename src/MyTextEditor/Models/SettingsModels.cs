@@ -102,25 +102,6 @@ public sealed class SavedSearch
     public DateTimeOffset ExecutedAt { get; set; } = DateTimeOffset.Now;
 }
 
-public sealed class TransformInputState
-{
-    public string SelectedToolId { get; set; } = TextToolIds.RemoveBefore;
-    public string StartMarker { get; set; } = string.Empty;
-    public string EndMarker { get; set; } = string.Empty;
-    public bool KeepStartMarker { get; set; } = true;
-    public bool KeepEndMarker { get; set; } = true;
-    public bool MarkerMatchCase { get; set; }
-    public int CharacterCount { get; set; } = 1;
-    public string Value { get; set; } = string.Empty;
-    public bool IncludeBlankLines { get; set; }
-    public int StartNumber { get; set; } = 1;
-    public string LineNumberSeparator { get; set; } = ": ";
-    public string ReplaceFrom { get; set; } = string.Empty;
-    public string ReplaceTo { get; set; } = string.Empty;
-    public string RemoveLinesContainingText { get; set; } = string.Empty;
-    public bool RemoveLinesContainingMatchCase { get; set; }
-}
-
 public static class SavedSearchHistory
 {
     public const int MaximumCount = 20;

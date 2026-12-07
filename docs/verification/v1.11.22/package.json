@@ -1,0 +1,18 @@
+{
+  "Version": "1.11.22.0",
+  "ZipExecutableSHA256": "95AF915FA7430C527C4F33D85639C6DCD4CB9302B3C30426131D3FECC3FD915D",
+  "FixedExecutableSHA256": "95AF915FA7430C527C4F33D85639C6DCD4CB9302B3C30426131D3FECC3FD915D",
+  "Assets": [
+    {
+      "Name": "OmniEdit.exe",
+      "Size": 80195538,
+      "SHA256": "95AF915FA7430C527C4F33D85639C6DCD4CB9302B3C30426131D3FECC3FD915D"
+    },
+    {
+      "Name": "OmniEdit-v1.11.22-win-x64.zip",
+      "Size": 74668780,
+      "SHA256": "9B8AEB55D3DA4F40046F524890F76672458817AC1DB5C5D4B00B6466A4988A0D"
+    }
+  ],
+  "Verification": "Core 44/44; GUI startup input defaults, document tab restoration, file sync and Merge external changes; release package version/SHA-256 verified"
+}

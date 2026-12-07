@@ -175,7 +175,7 @@ public partial class MainWindow
                         continue;
                     }
                     if (Stopwatch.GetElapsedTime(state.PendingSince).TotalMilliseconds < 500) continue;
-                    if (!ReferenceEquals(document, CurrentDocument) || !IsVisible)
+                    if (state.ApprovedStamp != observed && (!ReferenceEquals(document, CurrentDocument) || !IsVisible))
                     {
                         ReportFileSyncNotice(document, state, "외부 변경 대기 · 이 문서를 선택하면 반영 여부를 확인합니다.");
                         continue;
@@ -242,9 +242,8 @@ public partial class MainWindow
         bool IsCurrent() => generation == _fileSyncGeneration && !_fileSyncStopped && !_closingInProgress && !_allowClose &&
             (manual || _settings.AutoReloadFiles) && Documents.Contains(document) && document.FilePath == state.Path &&
             _fileSyncStates.TryGetValue(document, out var current) && ReferenceEquals(current, state) &&
-            !_savingDocuments.Contains(document) && !_closingDocuments.Contains(document) && !_encodingReloads.Contains(document) &&
-            ReferenceEquals(document, CurrentDocument) && IsVisible;
-        if (!IsCurrent()) return;
+            !_savingDocuments.Contains(document) && !_closingDocuments.Contains(document) && !_encodingReloads.Contains(document);
+        if (!IsCurrent() || document.Editor.IsReadOnly) return;
         var revision = document.ContentRevision;
         var encoding = document.Encoding;
         var hasBom = document.HasByteOrderMark;
@@ -253,6 +252,7 @@ public partial class MainWindow
         if (!alreadyApproved || manual)
         {
             if (!manual && state.LastPromptedStamp == observed) { state.ApprovedStamp = null; return; }
+            if (!ReferenceEquals(document, CurrentDocument) || !IsVisible) return;
             var approved = ExternalChangeConfirmation.TryConfirm(this, document.DisplayName, document.IsModified);
             if (approved is null) return;
             state.LastPromptedStamp = observed;
@@ -268,16 +268,31 @@ public partial class MainWindow
             state.ApprovedHasBom = hasBom;
         }
         if (document.ContentRevision != revision || document.Encoding != encoding || document.HasByteOrderMark != hasBom)
-        { state.ApprovedStamp = null; return; }
-        if (!IsCurrent()) return;
+        {
+            state.ApprovedStamp = null;
+            ReportFileSyncNotice(document, state, "확인 중 편집 내용이 변경되었습니다. 수동 반영은 파일 → 디스크에서 다시 불러오기를 사용하세요.");
+            return;
+        }
+        if (!IsCurrent() || document.Editor.IsReadOnly) return;
         SyncFilesMenuItem.ToolTip = $"파일 변경 모니터링 · {document.DisplayName} 읽는 중";
         var buffer = await _fileService.LoadBufferAsync(state.Path, cancellationToken);
         var afterRead = await ReadFileSyncStampAsync(state.Path, cancellationToken);
         // Approval applies only to the observed file and buffer versions.
-        if (observed != afterRead || document.ContentRevision != revision ||
-            document.Encoding != encoding || document.HasByteOrderMark != hasBom)
-        { state.ApprovedStamp = null; return; }
         if (!IsCurrent()) return;
+        if (observed != afterRead)
+        {
+            state.ApprovedStamp = null;
+            ReportFileSyncNotice(document, state, "읽는 중 파일이 다시 변경되었습니다. 최신 버전을 다시 확인하세요.");
+            return;
+        }
+        if (document.ContentRevision != revision || document.Encoding != encoding || document.HasByteOrderMark != hasBom)
+        {
+            state.ApprovedStamp = null;
+            ReportFileSyncNotice(document, state, "읽는 중 편집 내용이 변경되었습니다. 수동 반영은 파일 → 디스크에서 다시 불러오기를 사용하세요.");
+            return;
+        }
+        // Scintilla ignores writes while recovery or another operation holds the editor read-only.
+        if (document.Editor.IsReadOnly) return;
 
         var applyWatch = Stopwatch.StartNew();
         var line = document.Editor.CurrentLine;

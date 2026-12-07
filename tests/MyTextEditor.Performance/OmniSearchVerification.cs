@@ -21,7 +21,7 @@ internal static class OmniSearchVerification
 
     public static int Run()
     {
-        VerifyLegacySearchMode();
+        VerifyLegacySettings();
         var directory = Path.Combine(Path.GetTempPath(), "OmniEdit-search-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var file = Path.Combine(directory, "one.log");
@@ -35,6 +35,12 @@ internal static class OmniSearchVerification
         Field<DispatcherTimer>(window, "_settingsSaveTimer").Stop();
         try
         {
+            foreach (var name in new[] { "LiteralFindBox", "SimpleAllBox", "SimpleAnyBox", "SimpleExcludeBox",
+                         "SearchFolderPathBox", "StartMarkerBox", "EndMarkerBox", "ValueInputBox", "ReplaceFromBox",
+                         "ReplaceToBox", "DeleteContainingBox" })
+                Require(Field<TextBox>(window, name).Text.Length == 0, $"{name} must start empty");
+            Require(Field<TextBox>(window, "CharacterCountBox").Text == "1" &&
+                Field<TextBox>(window, "StartNumberBox").Text == "1", "Numeric transform inputs must start at their defaults");
             window.Show();
             WaitFor(window.OpenStartupFilesAsync([file]));
             Require(window.Documents.Count == 1 && window.Documents[0].FilePath == file &&
@@ -82,15 +88,6 @@ internal static class OmniSearchVerification
             Call(window, "Search_Click", window, new RoutedEventArgs());
             PumpUntil(() => window.SearchSessions.Last().Rows.Any(row => row.Source?.DisplayName == "chosen.log"));
             Require(window.SearchSessions.Last().Rows.Count == 1, "Search must use selected folder instead of current document folder");
-            Call(window, "CaptureWorkState");
-            var saved = Field<UserSettings>(window, "_settings");
-            Require(saved.SearchInFolder && saved.SearchFolderPath == otherFolder, "Folder scope settings were not captured");
-            Field<CheckBox>(window, "FolderSearchCheck").IsChecked = false;
-            Field<TextBox>(window, "SearchFolderPathBox").Text = "";
-            Call(window, "RestoreWorkState");
-            Require(Field<CheckBox>(window, "FolderSearchCheck").IsChecked == true &&
-                Field<TextBox>(window, "SearchFolderPathBox").Text == otherFolder,
-                "Selected folder and scope did not restore");
             Field<TextBox>(window, "SearchFolderPathBox").Text = directory;
             Field<CheckBox>(window, "IncludeSubfoldersCheck").IsChecked = false;
             Call(window, "Search_Click", window, new RoutedEventArgs());
@@ -245,14 +242,20 @@ internal static class OmniSearchVerification
     [DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
-    private static void VerifyLegacySearchMode()
+    private static void VerifyLegacySettings()
     {
-        const string legacy = "{\"SearchState\":{\"SimpleAllTerms\":[\"AAA\"]}}";
+        const string legacy = """
+            {"SearchState":{"LiteralText":"old draft"},"TransformState":{"StartMarker":"old marker"},
+             "SearchFolderPath":"old folder","RecentSearches":[{"Search":{"SimpleAllTerms":["AAA"]}}]}
+            """;
         using var document = JsonDocument.Parse(legacy);
         var settings = JsonSerializer.Deserialize<UserSettings>(legacy)!;
         typeof(SettingsService).GetMethod("MigrateSearchModeFields", BindingFlags.Static | Private)!
             .Invoke(null, [document.RootElement, settings]);
-        Require(settings.SearchState.UseConditions, "Old condition search was silently hidden by ordinary Find");
+        Require(settings.RecentSearches.Single().Search.UseConditions, "Legacy search history must still restore condition search");
+        var saved = JsonSerializer.Serialize(settings);
+        Require(!saved.Contains("old ", StringComparison.Ordinal) && saved.Contains("AAA", StringComparison.Ordinal),
+            "Legacy work inputs must be dropped and recent searches kept");
     }
 
     private static T Field<T>(object target, string name) => (T)target.GetType().GetField(name, Private)!.GetValue(target)!;

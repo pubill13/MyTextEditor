@@ -104,10 +104,8 @@ public partial class MainWindow : Window
         BuildRecentFilesMenu();
 
         UpdateConditionSummary();
-        RestoreWorkState();
         RenderFavoriteTools();
         _settingsSaveTimer.Tick += (_, _) => { _settingsSaveTimer.Stop(); SaveSettings(false); };
-        AttachSettingsTracking();
         _settingsReady = true;
         InitializeFileSync();
         InitializePanelInteraction();
@@ -122,7 +120,7 @@ public partial class MainWindow : Window
                 if (!_settingsReady) return;
                 var saved = SaveSettings(false);
                 if (saved && loadResult.RemovedLegacySearchCount > 0)
-                    StatusMessage.Text = $"새 검색 방식으로 바꿀 수 없는 현재 조건 또는 검색 기록 {loadResult.RemovedLegacySearchCount:N0}개를 정리했습니다.";
+                    StatusMessage.Text = $"새 검색 방식으로 바꿀 수 없는 검색 기록 {loadResult.RemovedLegacySearchCount:N0}개를 정리했습니다.";
             });
     }
 
@@ -482,6 +480,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             if (_closingInProgress) return;
             _closingInProgress = true;
+            var activeDocument = CurrentDocument;
             // Closing cannot Hide or Close the same window until this event returns.
             await Dispatcher.Yield(DispatcherPriority.Normal);
             if (!await ConfirmCloseAllAsync())
@@ -506,6 +505,9 @@ public partial class MainWindow : Window
                 StatusMessage.Text = "종료 확인 후 문서가 변경되어 종료를 중단했습니다.";
                 return;
             }
+            if (Application.Current is App appBeforeClose &&
+                !appBeforeClose.Windows.OfType<MainWindow>().Any(window => window != this && window.CanRetainExternalFiles))
+                _settings.DocumentTabs = CaptureDocumentTabSession(activeDocument);
             CompleteShutdown();
             _allowClose = true;
             Close();
@@ -843,7 +845,6 @@ public partial class MainWindow : Window
         SearchAllButton.IsEnabled = canSearch && _folderSearchCancellation is null && (!inFolder || !string.IsNullOrWhiteSpace(SearchFolderPathBox.Text));
         SearchAllButton.Content = inFolder ? "폴더 모두 찾기" : "모두 찾기";
         SearchAllButton.ToolTip = inFolder ? "선택한 폴더에서 결과를 모아 표시" : "현재 문서의 결과를 아래에 모아 표시";
-        MarkSettingsDirty();
     }
 
     private string[] SimpleDescriptions()
@@ -942,7 +943,7 @@ public partial class MainWindow : Window
             var header = saved.Summary.Length > 60 ? saved.Summary[..60] + "…" : saved.Summary;
             var parent = new MenuItem { Header = header, ToolTip = $"{saved.Summary}\n{saved.ExecutedAt.ToLocalTime():yyyy-MM-dd HH:mm}" };
             var load = new MenuItem { Header = "조건 불러오기" };
-            load.Click += (_, _) => { RestoreSearchState(saved.Search); _settings.SearchState = CaptureSearchState(); MarkSettingsDirty(); };
+            load.Click += (_, _) => RestoreSearchState(saved.Search);
             var remove = new MenuItem { Header = "기록 삭제" };
             remove.Click += (_, _) => { _settings.RecentSearches.Remove(saved); MarkSettingsDirty(); };
             parent.Items.Add(load); parent.Items.Add(remove); menu.Items.Add(parent);
@@ -1671,65 +1672,6 @@ public partial class MainWindow : Window
         if (RecentFilesMenu.Items.Count == 0) RecentFilesMenu.Items.Add(new MenuItem { Header = "최근 파일 없음", IsEnabled = false });
     }
 
-    private void RestoreWorkState()
-    {
-        RestoreSearchState(_settings.SearchState);
-        SearchFolderPathBox.Text = _settings.SearchFolderPath;
-        FolderSearchCheck.IsChecked = _settings.SearchInFolder;
-        IncludeSubfoldersCheck.IsChecked = _settings.SearchSubfolders;
-        FolderPatternBox.Text = _settings.SearchFilePatterns;
-        var state = _settings.TransformState;
-        var selected = TextTools.FirstOrDefault(item => item.Id == state.SelectedToolId && item.OperationIndex is not null);
-        TrimOperationCombo.SelectedIndex = selected?.OperationIndex ?? 0;
-        StartMarkerBox.Text = state.StartMarker; EndMarkerBox.Text = state.EndMarker;
-        KeepStartCheck.IsChecked = state.KeepStartMarker; KeepEndCheck.IsChecked = state.KeepEndMarker;
-        TrimMatchCaseCheck.IsChecked = state.MarkerMatchCase;
-        CharacterCountBox.Text = state.CharacterCount.ToString(); ValueInputBox.Text = state.Value;
-        IncludeBlankLinesCheck.IsChecked = state.IncludeBlankLines; StartNumberBox.Text = state.StartNumber.ToString();
-        LineNumberSeparatorBox.Text = state.LineNumberSeparator; ReplaceFromBox.Text = state.ReplaceFrom; ReplaceToBox.Text = state.ReplaceTo;
-        DeleteContainingBox.Text = state.RemoveLinesContainingText; DeleteContainingMatchCaseCheck.IsChecked = state.RemoveLinesContainingMatchCase;
-    }
-
-    private void CaptureWorkState()
-    {
-        _settings.SearchState = CaptureSearchState();
-        _settings.SearchInFolder = FolderSearchCheck.IsChecked == true;
-        _settings.SearchFolderPath = SearchFolderPathBox.Text;
-        _settings.SearchSubfolders = IncludeSubfoldersCheck.IsChecked == true;
-        _settings.SearchFilePatterns = FolderPatternBox.Text;
-        var operationTool = TextTools.First(item => item.OperationIndex == TrimOperationCombo.SelectedIndex);
-        _settings.TransformState = new TransformInputState
-        {
-            SelectedToolId = operationTool.Id, StartMarker = StartMarkerBox.Text, EndMarker = EndMarkerBox.Text,
-            KeepStartMarker = KeepStartCheck.IsChecked == true, KeepEndMarker = KeepEndCheck.IsChecked == true,
-            MarkerMatchCase = TrimMatchCaseCheck.IsChecked == true,
-            CharacterCount = int.TryParse(CharacterCountBox.Text, out var count) ? count : 1,
-            Value = ValueInputBox.Text, IncludeBlankLines = IncludeBlankLinesCheck.IsChecked == true,
-            StartNumber = int.TryParse(StartNumberBox.Text, out var start) ? start : 1,
-            LineNumberSeparator = LineNumberSeparatorBox.Text, ReplaceFrom = ReplaceFromBox.Text, ReplaceTo = ReplaceToBox.Text,
-            RemoveLinesContainingText = DeleteContainingBox.Text,
-            RemoveLinesContainingMatchCase = DeleteContainingMatchCaseCheck.IsChecked == true
-        };
-    }
-
-    private void AttachSettingsTracking()
-    {
-        IncludeSubfoldersCheck.Checked += (_, _) => MarkSettingsDirty();
-        IncludeSubfoldersCheck.Unchecked += (_, _) => MarkSettingsDirty();
-        FolderPatternBox.TextChanged += (_, _) => MarkSettingsDirty();
-        foreach (var textBox in new[] { StartMarkerBox, EndMarkerBox, CharacterCountBox, ValueInputBox, StartNumberBox,
-                     LineNumberSeparatorBox, ReplaceFromBox, ReplaceToBox, DeleteContainingBox })
-            textBox.TextChanged += (_, _) => MarkSettingsDirty();
-        foreach (var checkBox in new[] { MatchCaseCheck, WholeWordCheck, KeepStartCheck, KeepEndCheck, TrimMatchCaseCheck,
-                     IncludeBlankLinesCheck, DeleteContainingMatchCaseCheck })
-        {
-            checkBox.Checked += (_, _) => MarkSettingsDirty();
-            checkBox.Unchecked += (_, _) => MarkSettingsDirty();
-        }
-        ContextLinesCombo.SelectionChanged += (_, _) => MarkSettingsDirty();
-        TrimOperationCombo.SelectionChanged += (_, _) => MarkSettingsDirty();
-    }
-
     private void MarkSettingsDirty()
     {
         if (!_settingsReady || _closingInProgress) return;
@@ -1739,7 +1681,6 @@ public partial class MainWindow : Window
     private bool SaveSettings(bool showError = true)
     {
         if (!_settingsReady) return true;
-        CaptureWorkState();
         _settings.WindowWidth = RestoreBounds.Width;
         _settings.WindowHeight = RestoreBounds.Height;
         _settings.WindowLeft = RestoreBounds.Left;

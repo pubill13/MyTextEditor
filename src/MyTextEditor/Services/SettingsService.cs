@@ -37,9 +37,6 @@ public static class SettingsService
 
     private static void MigrateSearchModeFields(JsonElement root, UserSettings settings)
     {
-        if (root.TryGetProperty("SearchState", out var current) && current.ValueKind == JsonValueKind.Object &&
-            !current.TryGetProperty("UseConditions", out _) && settings.SearchState is { } active)
-            active.UseConditions = HasSavedConditions(active);
         if (!root.TryGetProperty("RecentSearches", out var recent) || recent.ValueKind != JsonValueKind.Array ||
             settings.RecentSearches is null) return;
         for (var index = 0; index < Math.Min(recent.GetArrayLength(), settings.RecentSearches.Count); index++)
@@ -109,13 +106,13 @@ public static class SettingsService
         if (settings.WindowTop is not null && !double.IsFinite(settings.WindowTop.Value)) settings.WindowTop = null;
         settings.WindowState = settings.WindowState == "Maximized" ? "Maximized" : "Normal";
         settings.RecentFiles ??= [];
+        settings.DocumentTabs ??= new DocumentTabSession();
+        settings.DocumentTabs.LeftPaths ??= [];
+        settings.DocumentTabs.RightPaths ??= [];
         settings.RecentComparisonFiles = ComparisonPathHistory.Normalize(settings.RecentComparisonFiles);
         settings.RecentComparisonFolders = ComparisonPathHistory.Normalize(settings.RecentComparisonFolders);
         settings.FavoriteToolIds ??= [TextToolIds.RemoveLinesContaining, TextToolIds.Replace];
         settings.RecentSearches ??= [];
-        settings.SearchState ??= new SearchInputState();
-        settings.SearchFilePatterns ??= new UserSettings().SearchFilePatterns;
-        settings.TransformState ??= new TransformInputState();
         settings.Diff ??= new DiffUserSettings();
         settings.Diff.FontSize = double.IsFinite(settings.Diff.FontSize) ? Math.Clamp(Math.Round(settings.Diff.FontSize), 6, 72) : 11;
         settings.Help ??= new HelpUserSettings();
@@ -130,13 +127,8 @@ public static class SettingsService
         RemoveDuplicates(settings.FavoriteToolIds);
         settings.RecentSearches.RemoveAll(item => item is null);
 
-        NormalizeSearch(settings.SearchState);
-        var legacySearchSettingsChanged = settings.SearchState.Mode == SavedSearchMode.Advanced;
+        var legacySearchSettingsChanged = false;
         var removedLegacySearchCount = 0;
-        if (legacySearchSettingsChanged && !LegacySearchMigration.TryConvertAdvancedToSimple(settings.SearchState, out _))
-            removedLegacySearchCount++;
-        settings.SearchState = MigrateActiveSearch(settings.SearchState);
-        NormalizeTransform(settings.TransformState);
         NormalizeDiff(settings.Diff);
         NormalizeHelp(settings.Help);
         for (var index = settings.RecentSearches.Count - 1; index >= 0; index--)
@@ -173,16 +165,6 @@ public static class SettingsService
         return new SettingsNormalizationResult(removedLegacySearchCount, legacySearchSettingsChanged);
     }
 
-    private static SearchInputState MigrateActiveSearch(SearchInputState search)
-    {
-        if (search.Mode == SavedSearchMode.Advanced)
-            return LegacySearchMigration.TryConvertAdvancedToSimple(search, out var simple) ? simple : new SearchInputState();
-
-        search.Mode = SavedSearchMode.Simple;
-        search.Condition = LegacySearchMigration.BuildSimpleCondition(search);
-        return search;
-    }
-
     private static void NormalizeSearch(SearchInputState search)
     {
         search.LiteralText ??= string.Empty;
@@ -209,20 +191,6 @@ public static class SettingsService
         condition.Children.RemoveAll(child => child is null);
         foreach (var child in condition.Children)
             NormalizeCondition(child);
-    }
-
-    private static void NormalizeTransform(TransformInputState transform)
-    {
-        transform.SelectedToolId = string.IsNullOrWhiteSpace(transform.SelectedToolId) ? TextToolIds.RemoveBefore : transform.SelectedToolId;
-        transform.StartMarker ??= string.Empty;
-        transform.EndMarker ??= string.Empty;
-        transform.CharacterCount = Math.Max(0, transform.CharacterCount);
-        transform.Value ??= string.Empty;
-        transform.StartNumber = Math.Max(0, transform.StartNumber);
-        transform.LineNumberSeparator ??= ": ";
-        transform.ReplaceFrom ??= string.Empty;
-        transform.ReplaceTo ??= string.Empty;
-        transform.RemoveLinesContainingText ??= string.Empty;
     }
 
     private static void NormalizeDiff(DiffUserSettings diff)

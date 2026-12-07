@@ -174,12 +174,31 @@ internal static class FileSyncVerification
             Call(window, "SelectDocument", document);
             Poll(window);
             Require(document.Text == "비활성 문서 최신 내용", "Selecting pending document must reload it");
+
+            File.WriteAllText(file, "탭 전환 후에도 승인한 변경", new UTF8Encoding(false));
+            duringConfirmation = () => Call(window, "SelectDocument", other);
+            Poll(window);
+            Require(document.Text == "탭 전환 후에도 승인한 변경" && other.Text == "다른 문서",
+                "Approval must reload the originally prompted document even if the active tab changes");
+            Call(window, "SelectDocument", document);
+
+            File.WriteAllText(file, "읽기 전용 해제 후 반영", new UTF8Encoding(false));
+            duringConfirmation = () => document.Editor.IsReadOnly = true;
+            Poll(window);
+            Require(document.Text == "탭 전환 후에도 승인한 변경" && document.Editor.IsReadOnly,
+                "Temporary editor lock must defer reload without marking it applied");
+            var beforeUnlockPrompts = prompts;
+            document.Editor.IsReadOnly = false;
+            Poll(window);
+            Require(document.Text == "읽기 전용 해제 후 반영" && prompts == beforeUnlockPrompts,
+                "An approved version must apply once the editor is writable");
+
             File.WriteAllText(file, "기록 중 첫 변경", new UTF8Encoding(false));
             WaitFor((Task)Call(window, "PollFileChangesAsync")!);
-            Require(document.Text == "비활성 문서 최신 내용", "First observation must defer until stable");
+            Require(document.Text == "읽기 전용 해제 후 반영", "First observation must defer until stable");
             File.WriteAllText(file, "기록 중 두 번째 변경", new UTF8Encoding(false));
             WaitFor((Task)Call(window, "PollFileChangesAsync")!);
-            Require(document.Text == "비활성 문서 최신 내용", "Changing stamp must restart stable wait");
+            Require(document.Text == "읽기 전용 해제 후 반영", "Changing stamp must restart stable wait");
             Poll(window);
             Require(document.Text == "기록 중 두 번째 변경", "Stable latest content must apply");
 

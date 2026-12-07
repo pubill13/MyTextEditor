@@ -82,7 +82,7 @@ public partial class App : System.Windows.Application
             DiagnosticLog.Error("recovery-initialize", exception);
             recoveryInitializationError = exception;
         }
-        var window = new MainWindow(createDocument: paths.Length == 0);
+        var window = new MainWindow(createDocument: false);
         MainWindow = window;
         ShutdownMode = ShutdownMode.OnLastWindowClose;
         window.Show();
@@ -97,16 +97,19 @@ public partial class App : System.Windows.Application
             System.Windows.MessageBox.Show(window, "자동 복구 저장소를 열지 못했습니다. 미저장 문서는 자동 복구되지 않습니다.\n\n" + recoveryInitializationError.Message,
                 "OmniEdit 자동 복구", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        await window.RestoreDocumentTabsAsync();
         // Queue the launch files before enabling external requests; the normal open gate preserves order.
         var startup = paths.Length > 0 ? window.OpenStartupRequestAsync(request) : Task.CompletedTask;
         _fileOpenCoordinator.StartRequests(
             TryReceiveFiles,
             error => Windows.OfType<MainWindow>().FirstOrDefault()?.ReportFileOpenDeliveryError(error));
         await startup;
-        if (RecoveryStore is not null && Windows.OfType<MainWindow>().Contains(window))
+        if (!Windows.OfType<MainWindow>().Contains(window)) return;
+        if (RecoveryStore is not null)
         {
             await OfferRecoveryAsync(window);
         }
+        window.EnsureStartupDocument();
     }
 
     private async void RecoveryTimer_Tick(object? sender, EventArgs e)
