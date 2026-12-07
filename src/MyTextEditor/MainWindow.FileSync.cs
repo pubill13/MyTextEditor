@@ -300,6 +300,7 @@ public partial class MainWindow
         var horizontalOffset = document.Editor.HorizontalOffset;
         document.Encoding = buffer.OriginalEncoding;
         document.HasByteOrderMark = buffer.HasByteOrderMark;
+        document.HasDecodingReplacements = buffer.HasDecodingReplacements;
         document.AcceptEncodingChanges();
         document.NewLine = buffer.NewLine;
         document.Editor.SetNewLine(buffer.NewLine);
@@ -319,6 +320,7 @@ public partial class MainWindow
         UpdateStatus();
         if (!await DiscardRecoveryAsync(document)) return;
         StatusMessage.Text = $"{document.DisplayName}: 외부 변경 반영 · 읽기 {buffer.ReadElapsed.TotalMilliseconds:F0}ms · 변환 {buffer.DecodeElapsed.TotalMilliseconds:F0}ms · 화면 반영 {applyWatch.Elapsed.TotalMilliseconds:F0}ms";
+        if (buffer.HasDecodingReplacements) StatusMessage.Text += " · 읽을 수 없는 문자를 �로 표시했습니다.";
         LastFileSyncMeasurement = new FileSyncMeasurement(buffer.Utf8Buffer.Length, buffer.ReadElapsed.TotalMilliseconds, buffer.DecodeElapsed.TotalMilliseconds, applyWatch.Elapsed.TotalMilliseconds);
     }
 

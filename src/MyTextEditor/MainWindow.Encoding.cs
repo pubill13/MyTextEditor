@@ -88,6 +88,7 @@ public partial class MainWindow
             document.Editor.ReloadUtf8(buffer.Utf8Buffer);
             document.Encoding = buffer.OriginalEncoding;
             document.HasByteOrderMark = buffer.HasByteOrderMark;
+            document.HasDecodingReplacements = false;
             document.AcceptEncodingChanges();
             document.RecoveryModified = false;
             document.IsModified = false;

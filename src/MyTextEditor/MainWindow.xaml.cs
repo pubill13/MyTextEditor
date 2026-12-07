@@ -210,6 +210,7 @@ public partial class MainWindow : Window
         var errors = new List<string>();
         var stopwatch = Stopwatch.StartNew();
         DocumentViewModel? lastOpened = null;
+        var filesWithReplacements = 0;
         long openedBytes = 0;
         Mouse.OverrideCursor = Cursors.Wait;
         StatusMessage.Text = $"{uniquePaths.Count:N0}개 파일을 여는 중…";
@@ -223,6 +224,7 @@ public partial class MainWindow : Window
                     await Dispatcher.Yield(DispatcherPriority.Background);
                     var wasOpen = Documents.Any(document => string.Equals(document.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
                     lastOpened = await OpenFileCoreAsync(filePath, selectDocument: false);
+                    if (lastOpened.HasDecodingReplacements) filesWithReplacements++;
                     if (request is not null && !wasOpen) OrderExternalTab(lastOpened, request, uniquePaths.IndexOf(filePath));
                     openedBytes += new FileInfo(filePath).Length;
                 }
@@ -245,6 +247,8 @@ public partial class MainWindow : Window
         StatusMessage.Text = errors.Count == 0
             ? $"{uniquePaths.Count:N0}개 · {FormatFileSize(openedBytes)} · {stopwatch.Elapsed.TotalSeconds:F2}초" + (ignoredFolders > 0 ? $" · 폴더 {ignoredFolders:N0}개 제외" : string.Empty)
             : $"{uniquePaths.Count - errors.Count:N0}개 · {FormatFileSize(openedBytes)} · {stopwatch.Elapsed.TotalSeconds:F2}초 · 실패 {errors.Count:N0}개";
+        if (filesWithReplacements > 0)
+            StatusMessage.Text += $" · {filesWithReplacements:N0}개 파일에서 읽을 수 없는 문자를 �로 표시했습니다.";
         if (errors.Count > 0)
             MessageBox.Show(this, $"일부 파일을 열 수 없습니다.\n\n{string.Join("\n", errors.Take(12))}", "파일 열기", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
@@ -265,6 +269,7 @@ public partial class MainWindow : Window
             FilePath = buffer.FilePath,
             Encoding = buffer.OriginalEncoding,
             HasByteOrderMark = buffer.HasByteOrderMark,
+            HasDecodingReplacements = buffer.HasDecodingReplacements,
             NewLine = buffer.NewLine,
             IsModified = false
         };
@@ -315,6 +320,12 @@ public partial class MainWindow : Window
                 path = dialog.FileName;
             }
 
+            if (document.HasDecodingReplacements && string.Equals(path, document.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                var answer = MessageBox.Show(this, "파일을 열 때 읽을 수 없는 문자를 �로 표시했습니다.\n\n저장하면 원본 바이트를 잃을 수 있습니다. 원본 파일에 덮어쓸까요?", "문자 인코딩", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                if (answer != MessageBoxResult.Yes) return false;
+            }
+
             var savedRevision = document.ContentRevision;
             var state = ToCoreDocument(document);
             try
@@ -346,6 +357,7 @@ public partial class MainWindow : Window
             document.FilePath = state.FilePath;
             document.Encoding = state.Encoding;
             document.HasByteOrderMark = state.HasByteOrderMark;
+            document.HasDecodingReplacements = false;
             document.AcceptEncodingChanges();
             var hasNewerChanges = document.ContentRevision != savedRevision;
             if (hasNewerChanges)
@@ -767,6 +779,7 @@ public partial class MainWindow : Window
             CaretStatus.Text += $"  ·  선택 {editor.SelectionRange.Length:N0}자";
         LineCountStatus.Text = $"{editor?.LineCount ?? 1:N0}줄";
         EncodingStatus.Text = DocumentEncodings.GetDisplayName(DocumentEncodings.FromEncoding(document.Encoding, document.HasByteOrderMark));
+        if (document.HasDecodingReplacements) EncodingStatus.Text += " · 문자 대체";
         WordWrapMenuItem.IsChecked = editor?.WordWrap == true;
         NewLineStatus.Text = document.NewLine == "\r\n" ? "CRLF" : document.NewLine == "\n" ? "LF" : "CR";
     }

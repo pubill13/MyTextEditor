@@ -65,7 +65,10 @@ public partial class MainWindow
             capture.Token.ThrowIfCancellationRequested();
             if (!IsCurrent()) return false;
             await app.RecoveryStore.WriteAsync(new RecoverySnapshot(document.Id, signature.FilePath, signature.Item2,
-                signature.NewLine, selection.Start, selection.Length, text, DateTimeOffset.UtcNow), capture.Token);
+                signature.NewLine, selection.Start, selection.Length, text, DateTimeOffset.UtcNow)
+            {
+                HasDecodingReplacements = document.HasDecodingReplacements
+            }, capture.Token);
             capture.Token.ThrowIfCancellationRequested();
             if (!IsCurrent())
             {
@@ -156,7 +159,8 @@ public partial class MainWindow
         {
             Editor = editor, FilePath = snapshot.FilePath,
             Encoding = DocumentEncodings.GetEncoding(snapshot.Encoding), HasByteOrderMark = DocumentEncodings.HasBom(snapshot.Encoding),
-            NewLine = snapshot.NewLine, RecoveryModified = true
+            NewLine = snapshot.NewLine, RecoveryModified = true,
+            HasDecodingReplacements = snapshot.HasDecodingReplacements
         };
         try
         {

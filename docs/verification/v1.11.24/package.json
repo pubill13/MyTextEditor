@@ -1,0 +1,18 @@
+{
+  "Version": "1.11.24.0",
+  "ZipExecutableSHA256": "5F7FC185519FCB3615E9924BEF6F5DEF2C58F692F3340FBF85CEAD7DA364814E",
+  "FixedExecutableSHA256": "5F7FC185519FCB3615E9924BEF6F5DEF2C58F692F3340FBF85CEAD7DA364814E",
+  "Assets": [
+    {
+      "Name": "OmniEdit.exe",
+      "Size": 80196117,
+      "SHA256": "5F7FC185519FCB3615E9924BEF6F5DEF2C58F692F3340FBF85CEAD7DA364814E"
+    },
+    {
+      "Name": "OmniEdit-v1.11.24-win-x64.zip",
+      "Size": 74669311,
+      "SHA256": "78CB68040CA3224AA5449DADEAEC3D19C0AFD58FDF6CE918935C51E4C4898CD6"
+    }
+  ],
+  "Verification": "Core 44/44; GUI damaged file open and original-byte preservation; file sync and recovery store verification; release package version/SHA-256 verified"
+}

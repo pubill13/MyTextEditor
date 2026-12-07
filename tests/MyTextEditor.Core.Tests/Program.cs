@@ -30,7 +30,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("줄번호 추가와 제거", TestLineNumbers),
     ("UTF-8 직접 로드 버퍼", TestUtf8LoadBuffer),
     ("UTF-16/CP949 UTF-8 변환 버퍼", TestTranscodedLoadBuffer),
-    ("잘못된 UTF-8 버퍼 차단", TestInvalidUtf8Buffer),
+    ("손상된 인코딩은 편집 버퍼에서 대체 문자로 표시", TestMalformedEncodingBuffer),
     ("범위 기반 검색과 기존 API 회귀", TestRangeSearch),
     ("Diff 기본 블록과 인라인 범위", TestDiffBlocksAndInlineSpans),
     ("Diff 옵션과 원본 줄 매핑", TestDiffOptionsAndLineMapping),
@@ -464,15 +464,32 @@ static async Task TestTranscodedLoadBuffer()
     }
 }
 
-static async Task TestInvalidUtf8Buffer()
+static async Task TestMalformedEncodingBuffer()
 {
     var service = new DocumentFileService();
     var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
-    await File.WriteAllBytesAsync(path, [0xEF, 0xBB, 0xBF, 0xC3, 0x28]);
     try
     {
-        await Assert.ThrowsAsync<DecoderFallbackException>(() => service.LoadBufferAsync(path));
-        await Assert.ThrowsAsync<DecoderFallbackException>(() => service.LoadAsync(path));
+        foreach (var kind in new[] { DocumentEncodingKind.Utf8Bom, DocumentEncodingKind.Utf16Le,
+                     DocumentEncodingKind.Utf16Be, DocumentEncodingKind.Utf8 })
+        {
+            var encoding = DocumentEncodings.GetEncoding(kind);
+            byte[] invalid = kind switch
+            {
+                DocumentEncodingKind.Utf16Le => [0x00, 0xD8],
+                DocumentEncodingKind.Utf16Be => [0xD8, 0x00],
+                _ => [0xFF]
+            };
+            byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes("한글😀\0"), .. invalid, .. encoding.GetBytes("\n끝")];
+            await File.WriteAllBytesAsync(path, bytes);
+            var buffer = await service.LoadBufferAsync(path);
+            Assert.True(buffer.HasDecodingReplacements);
+            Assert.Equal("한글😀\0\uFFFD\n끝", new UTF8Encoding(false, true).GetString(buffer.Utf8Buffer.Span));
+            Assert.Equal(kind, DocumentEncodings.FromEncoding(buffer.OriginalEncoding, buffer.HasByteOrderMark));
+            Assert.Equal("\n", buffer.NewLine);
+            Assert.SequenceEqual(bytes, await File.ReadAllBytesAsync(path));
+            await Assert.ThrowsAsync<DecoderFallbackException>(() => service.LoadAsync(path));
+        }
     }
     finally
     {

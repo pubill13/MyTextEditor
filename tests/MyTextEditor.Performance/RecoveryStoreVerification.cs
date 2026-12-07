@@ -40,7 +40,7 @@ internal static class RecoveryStoreVerification
         try
         {
             var id = Guid.NewGuid();
-            var expected = Snapshot(id, "saved recovery 한글😀\r\nsecond");
+            var expected = Snapshot(id, "saved recovery 한글😀\r\nsecond") with { HasDecodingReplacements = true };
             string documentFile;
             using (var source = new RecoveryStore(root))
             using (var observer = new RecoveryStore(root))

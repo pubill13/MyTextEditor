@@ -21,6 +21,7 @@ public sealed record DocumentLoadBuffer(
     string NewLine,
     string FilePath)
 {
+    public bool HasDecodingReplacements { get; init; }
     public TimeSpan ReadElapsed { get; init; }
     public TimeSpan DecodeElapsed { get; init; }
 }

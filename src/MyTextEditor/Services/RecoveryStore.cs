@@ -6,10 +6,16 @@ using MyTextEditor.Core;
 namespace MyTextEditor.Services;
 
 public sealed record RecoverySnapshot(Guid DocumentId, string? FilePath, DocumentEncodingKind Encoding,
-    string NewLine, int SelectionStart, int SelectionLength, string Text, DateTimeOffset CapturedAt);
+    string NewLine, int SelectionStart, int SelectionLength, string Text, DateTimeOffset CapturedAt)
+{
+    public bool HasDecodingReplacements { get; init; }
+}
 
 public sealed record RecoveryDocumentInfo(Guid DocumentId, string? FilePath, DocumentEncodingKind Encoding,
-    string NewLine, int SelectionStart, int SelectionLength, DateTimeOffset CapturedAt, long Utf8ByteLength);
+    string NewLine, int SelectionStart, int SelectionLength, DateTimeOffset CapturedAt, long Utf8ByteLength)
+{
+    public bool HasDecodingReplacements { get; init; }
+}
 
 /// <summary>Each process owns a session lock; only abandoned sessions can be offered for recovery.</summary>
 public sealed class RecoveryStore : IDisposable, IAsyncDisposable
@@ -108,7 +114,10 @@ internal sealed class RecoverySessionFiles(string directory, FileStream lease) :
             snapshot.NewLine is not ("\r\n" or "\n" or "\r") || snapshot.SelectionStart < 0 || snapshot.SelectionLength < 0)
             throw new ArgumentException("복구 문서 정보가 올바르지 않습니다.", nameof(snapshot));
         var info = new RecoveryDocumentInfo(snapshot.DocumentId, snapshot.FilePath, snapshot.Encoding, snapshot.NewLine,
-            snapshot.SelectionStart, snapshot.SelectionLength, snapshot.CapturedAt, Utf8.GetByteCount(snapshot.Text));
+            snapshot.SelectionStart, snapshot.SelectionLength, snapshot.CapturedAt, Utf8.GetByteCount(snapshot.Text))
+        {
+            HasDecodingReplacements = snapshot.HasDecodingReplacements
+        };
         var header = JsonSerializer.SerializeToUtf8Bytes(new Header(FormatVersion, info));
         if (header.Length >= MaximumHeaderBytes) throw new IOException("복구 문서 정보가 너무 큽니다.");
         var path = DocumentPath(snapshot.DocumentId);
@@ -147,7 +156,10 @@ internal sealed class RecoverySessionFiles(string directory, FileStream lease) :
         try { text = await reader.ReadToEndAsync(token).ConfigureAwait(false); }
         catch (DecoderFallbackException exception) { throw new InvalidDataException("복구 파일의 본문 인코딩이 올바르지 않습니다.", exception); }
         return new RecoverySnapshot(info.DocumentId, info.FilePath, info.Encoding, info.NewLine,
-            Math.Min(info.SelectionStart, text.Length), Math.Min(info.SelectionLength, text.Length - Math.Min(info.SelectionStart, text.Length)), text, info.CapturedAt);
+            Math.Min(info.SelectionStart, text.Length), Math.Min(info.SelectionLength, text.Length - Math.Min(info.SelectionStart, text.Length)), text, info.CapturedAt)
+        {
+            HasDecodingReplacements = info.HasDecodingReplacements
+        };
     }, token);
 
     public (IReadOnlyList<RecoveryDocumentInfo>, IReadOnlyList<string>) ReadCatalog()

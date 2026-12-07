@@ -41,6 +41,7 @@ public sealed class DocumentViewModel : INotifyPropertyChanged
     public string? FilePath { get; set; }
     public Encoding Encoding { get; set; } = new UTF8Encoding(false);
     public bool HasByteOrderMark { get; set; }
+    public bool HasDecodingReplacements { get; set; }
     public string NewLine { get; set; } = "\r\n";
     public ScintillaEditorHost Editor { get; set; } = null!;
     public string DisplayName => FilePath is null ? "새 문서" : Path.GetFileName(FilePath);

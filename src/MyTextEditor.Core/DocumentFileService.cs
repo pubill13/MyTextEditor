@@ -52,31 +52,43 @@ public sealed class DocumentFileService
         var bytes = await File.ReadAllBytesAsync(filePath, cancellationToken).ConfigureAwait(false);
         var readElapsed = timer.Elapsed;
         timer.Restart();
-        var detected = ResolveEncoding(bytes, encoding);
-        var preambleLength = detected.PreambleLength;
-        var sourceBytes = bytes.AsMemory(preambleLength);
-
+        (Encoding Encoding, bool HasBom, int PreambleLength) detected;
         ReadOnlyMemory<byte> utf8Buffer;
-        string newLine;
-        if (detected.Encoding.CodePage == Encoding.UTF8.CodePage)
+        var hasDecodingReplacements = false;
+        try
         {
+            detected = ResolveEncoding(bytes, encoding);
+            var sourceBytes = bytes.AsMemory(detected.PreambleLength);
             // ResolveEncoding has already validated the entire UTF-8 buffer.
-            utf8Buffer = sourceBytes;
-            newLine = TextLines.DetectNewLine(sourceBytes.Span);
+            utf8Buffer = detected.Encoding.CodePage == Encoding.UTF8.CodePage
+                ? sourceBytes
+                : StrictUtf8.GetBytes(detected.Encoding.GetString(sourceBytes.Span));
         }
-        else
+        catch (DecoderFallbackException) when (encoding is null)
         {
-            var text = detected.Encoding.GetString(sourceBytes.Span);
-            utf8Buffer = StrictUtf8.GetBytes(text);
-            newLine = TextLines.DetectNewLine(text);
+            // A BOM identifies the damaged encoding. Without one, both UTF-8 and
+            // Windows-949 have failed, so display as much as possible in UTF-8.
+            var bomEncoding = DetectBom(bytes);
+            var sourceEncoding = bomEncoding ?? StrictUtf8;
+            var preambleLength = bomEncoding?.GetPreamble().Length ?? 0;
+            var decoder = (Encoding)sourceEncoding.Clone();
+            decoder.DecoderFallback = new DecoderReplacementFallback("\uFFFD");
+            utf8Buffer = StrictUtf8.GetBytes(decoder.GetString(bytes.AsSpan(preambleLength)));
+            detected = (sourceEncoding, bomEncoding is not null, preambleLength);
+            hasDecodingReplacements = true;
         }
 
         return new DocumentLoadBuffer(
             utf8Buffer,
             detected.Encoding,
             detected.HasBom,
-            newLine,
-            Path.GetFullPath(filePath)) { ReadElapsed = readElapsed, DecodeElapsed = timer.Elapsed };
+            TextLines.DetectNewLine(utf8Buffer.Span),
+            Path.GetFullPath(filePath))
+        {
+            HasDecodingReplacements = hasDecodingReplacements,
+            ReadElapsed = readElapsed,
+            DecodeElapsed = timer.Elapsed
+        };
     }
 
     public async Task SaveAsync(DocumentState document, string? filePath = null, CancellationToken cancellationToken = default)
@@ -148,15 +160,12 @@ public sealed class DocumentFileService
 
     public static (Encoding Encoding, bool HasBom) DetectEncoding(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.StartsWith(Encoding.UTF8.GetPreamble()))
+        if (DetectBom(bytes) is { } bomEncoding)
         {
-            StrictUtf8.GetCharCount(bytes[Encoding.UTF8.GetPreamble().Length..]);
-            return (new UTF8Encoding(true, true), true);
+            if (bomEncoding.CodePage == Encoding.UTF8.CodePage)
+                StrictUtf8.GetCharCount(bytes[bomEncoding.GetPreamble().Length..]);
+            return (bomEncoding, true);
         }
-        if (bytes.StartsWith(Encoding.Unicode.GetPreamble()))
-            return (new UnicodeEncoding(false, true, true), true);
-        if (bytes.StartsWith(Encoding.BigEndianUnicode.GetPreamble()))
-            return (new UnicodeEncoding(true, true, true), true);
 
         try
         {
@@ -169,6 +178,14 @@ public sealed class DocumentFileService
                 EncoderFallback.ExceptionFallback,
                 DecoderFallback.ExceptionFallback), false);
         }
+    }
+
+    private static Encoding? DetectBom(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith(Encoding.UTF8.Preamble)) return new UTF8Encoding(true, true);
+        if (bytes.StartsWith(Encoding.Unicode.Preamble)) return new UnicodeEncoding(false, true, true);
+        if (bytes.StartsWith(Encoding.BigEndianUnicode.Preamble)) return new UnicodeEncoding(true, true, true);
+        return null;
     }
 
     private static (Encoding Encoding, bool HasBom, int PreambleLength) ResolveEncoding(

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Windows;
@@ -62,6 +64,7 @@ internal static class DocumentMenuVerification
             Check(!document.IsModified && !document.HasByteOrderMark, "Returning to original encoding must clear dirty");
             Check(!editor.IsModified && !editor.CanUndo && editor.GetText() == new string('x', 15000), "Display and encoding commands must preserve text and Undo");
             Console.WriteLine("PASS actual menu commands: wrap on/off, native-focus refresh, initial encoding submenu, BOM selection and revert");
+            VerifyDamagedFileOpen(window);
             return 0;
         }
         finally
@@ -70,5 +73,26 @@ internal static class DocumentMenuVerification
             typeof(MainWindow).GetField("_allowClose", Private)!.SetValue(window, true);
             window.Close(); app.Shutdown();
         }
+    }
+
+    private static void VerifyDamagedFileOpen(MainWindow window)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"OmniEdit-damaged-{Guid.NewGuid():N}.txt");
+        byte[] source = [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes("한글😀\0"), 0xFF, .. Encoding.UTF8.GetBytes("\n끝")];
+        File.WriteAllBytes(path, source);
+        try
+        {
+            var opening = (Task)Call(window, "OpenFileAsync", path)!;
+            var timeout = Stopwatch.StartNew();
+            while (!opening.IsCompleted && timeout.Elapsed < TimeSpan.FromSeconds(10)) { Pump(); Thread.Sleep(5); }
+            Check(opening.IsCompleted, "Timed out opening damaged file");
+            opening.GetAwaiter().GetResult();
+            var document = window.Documents.Single(item => item.FilePath == path);
+            Check(document.Text == "한글😀\0�\n끝" && !document.IsModified, "Editor must display intact text after the damaged byte and NUL");
+            Check(Field<TextBlock>(window, "EncodingStatus").Text.Contains("문자 대체"), "Encoding status must mark replacement characters");
+            Check(File.ReadAllBytes(path).SequenceEqual(source), "Opening must preserve the original bytes");
+            Console.WriteLine("PASS actual document open: malformed UTF-8, embedded NUL, replacement status and unchanged file");
+        }
+        finally { File.Delete(path); }
     }
 }
