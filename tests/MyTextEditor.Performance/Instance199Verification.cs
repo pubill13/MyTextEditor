@@ -76,11 +76,10 @@ internal static class Instance199Verification
             Console.WriteLine("Stage: missing + valid batch");
             Wait(() => Dialog(primary, "파일 열기") != null, "missing file warning");
             Check(HasTab(primaryWindow, validAfterMissing), "Missing file prevented subsequent valid file opening");
-            InvokeDialogButton(primary, "파일 열기", "1");
             Wait(() => partialFailure.HasExited, "partial failure forwarding exit");
             Check(partialFailure.ExitCode == 0, "Accepted batch was reported as a delivery failure");
 
-            Console.WriteLine("Stage: no-args additional window in the existing process");
+            Console.WriteLine("Stage: no-args additional window while the first window is blocked by a dialog");
             var secondaryLaunch = Start();
             Wait(() => secondaryLaunch.HasExited, "no-args forwarding process exit");
             Check(secondaryLaunch.ExitCode == 0, "No-args launch did not request an additional window");
@@ -88,6 +87,8 @@ internal static class Instance199Verification
             var secondaryWindow = MainWindows(primary).Single(handle => handle != primaryWindow);
             Check(DocumentTabCount(secondaryWindow) == 1, "Additional window did not start with its own blank document");
             Check(!HasTab(secondaryWindow, firstPath), "Additional window inherited the first window's documents");
+            InvokeDialogButton(primary, "파일 열기", "1");
+            Wait(() => Dialog(primary, "파일 열기") == null, "first window warning dismissed");
             ShowWindow(secondaryWindow, 9);
             SetForegroundWindow(secondaryWindow);
             Wait(() => GetForegroundWindow() == secondaryWindow, "activate additional window");
@@ -181,9 +182,11 @@ internal static class Instance199Verification
             }, IntPtr.Zero);
         }
         if (button == IntPtr.Zero) throw new InvalidOperationException("Native dialog button missing: " + title + " / " + id);
-        PostMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+        // Send BN_CLICKED to the dialog even when a newly opened editor owns foreground focus.
+        Check(PostMessage(handle, 0x0111, (IntPtr)GetDlgCtrlID(button), button), "Could not invoke dialog button: " + title);
     }
     [DllImport("user32.dll")] private static extern IntPtr GetDlgItem(IntPtr parent, int id);
+    [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr window);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     private static IntPtr VisibleEditor(IntPtr window)
     {

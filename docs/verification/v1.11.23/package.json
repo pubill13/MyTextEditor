@@ -1,0 +1,18 @@
+{
+  "Version": "1.11.23.0",
+  "ZipExecutableSHA256": "D4AA29149EFD2AAD115C872198AC8C6C3A494CD03E780DB9D4CD322EDBEFB750",
+  "FixedExecutableSHA256": "D4AA29149EFD2AAD115C872198AC8C6C3A494CD03E780DB9D4CD322EDBEFB750",
+  "Assets": [
+    {
+      "Name": "OmniEdit.exe",
+      "Size": 80195491,
+      "SHA256": "D4AA29149EFD2AAD115C872198AC8C6C3A494CD03E780DB9D4CD322EDBEFB750"
+    },
+    {
+      "Name": "OmniEdit-v1.11.23-win-x64.zip",
+      "Size": 74668409,
+      "SHA256": "AF30358BF3F5A62BD0DE158CB179A9E844D26FBA4139D053CFA81DFBFD82B377"
+    }
+  ],
+  "Verification": "Release build; actual EXE multi-window launch with an open modal, active-window file routing and shutdown checks; release package version/SHA-256 verified"
+}

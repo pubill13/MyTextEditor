@@ -30,10 +30,8 @@ public partial class App : System.Windows.Application
 
     private bool TryOpenAdditionalWindow()
     {
-        if (Dispatcher.HasShutdownStarted ||
-            !Windows.OfType<MainWindow>().Any(window => window.CanReceiveDocument) &&
-            (Windows.OfType<MainWindow>().Any() || !Windows.OfType<Diff.DiffWorkspaceWindow>().Any()))
-            return false;
+        // A new editor owns its blank document and does not need a tab-transfer target.
+        if (Dispatcher.HasShutdownStarted) return false;
         var window = new MainWindow();
         window.Show();
         window.Activate();
