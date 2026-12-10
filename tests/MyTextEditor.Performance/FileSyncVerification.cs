@@ -15,17 +15,21 @@ using TextBox = System.Windows.Controls.TextBox;
 internal static class FileSyncVerification
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+    private const string DemoStart = "[000] 누적 로그 시연 시작\r\n";
+    private const string FirstLogEntry = "[001] 기록 프로그램이 파일을 열어 둔 상태\r\n";
+    private const string NextLogEntry = "[002] 확인창이 열린 동안 추가한 로그\r\n";
+    private const string AppendedLog = FirstLogEntry + NextLogEntry;
 
-    public static int Run()
+    public static int Run(bool liveDemo = false)
     {
         var directory = Path.Combine(Path.GetTempPath(), "OmniEdit-file-sync-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var file = Path.Combine(directory, "external.log");
-        File.WriteAllText(file, "초기 AAA\r\n두 번째 😀", new UTF8Encoding(false));
+        File.WriteAllText(file, liveDemo ? DemoStart : "초기 AAA\r\n두 번째 😀", new UTF8Encoding(false));
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(ThemePalette.Get("Light").CreateResources());
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/OmniEdit;component/Themes/Controls.xaml", UriKind.Relative) });
-        var window = new MainWindow { ShowInTaskbar = false };
+        var window = new MainWindow { ShowInTaskbar = liveDemo, Topmost = liveDemo };
         Set(window, "_settingsReady", false);
         Field<DispatcherTimer>(window, "_settingsSaveTimer").Stop();
         Field<DispatcherTimer>(window, "_fileSyncTimer").Stop();
@@ -48,10 +52,21 @@ internal static class FileSyncVerification
         }));
         try
         {
+            if (liveDemo) window.Title = "OmniEdit · 누적 로그 다시 읽기 시연";
             window.Show();
+            if (liveDemo) window.Activate();
             Toggle(window, false);
             WaitFor(window.OpenStartupFilesAsync([file]));
             var document = window.Documents.Single();
+            if (liveDemo)
+            {
+                Toggle(window, true);
+                VerifyLogAppendDuringConfirmation(window, document, file, confirmation, liveDemo);
+                window.Title = "OmniEdit · ‘예’ 한 번으로 로그 [001]·[002] 반영 완료";
+                Console.WriteLine("PASS live demo: the real dialog approved both log entries and the editor shows the updated text.");
+                WaitFor(Task.Delay(TimeSpan.FromSeconds(45)));
+                return 0;
+            }
             File.WriteAllText(file, "OFF 중 외부 변경 AAA", new UTF8Encoding(false));
             Poll(window);
             Require(document.Text.StartsWith("초기", StringComparison.Ordinal), "OFF must preserve loaded document");
@@ -122,23 +137,7 @@ internal static class FileSyncVerification
             Poll(window);
             Require(document.Text == "재생성됨", "Recreated file must reload");
 
-            const string sharedText = "기록 프로그램이 파일을 열어 둔 상태의 최신 내용";
-            using (var writer = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.Read))
-            {
-                writer.Write(Encoding.UTF8.GetBytes(sharedText));
-                writer.Flush(flushToDisk: true);
-                var testConfirmation = confirmation.GetValue(null);
-                confirmation.SetValue(null, null);
-                try
-                {
-                    const int yes = 6;
-                    DocumentDisplayVerification.WithDialogResponse(window, yes, () => Poll(window));
-                }
-                finally { confirmation.SetValue(null, testConfirmation); }
-                var status = Field<System.Windows.Controls.TextBlock>(window, "StatusMessage").Text;
-                Require(document.Text == sharedText && !document.IsModified,
-                    $"Clicking Yes must reload while a writer allows reading but keeps the file open. {status}");
-            }
+            VerifyLogAppendDuringConfirmation(window, document, file, confirmation, liveDemo: false);
 
             File.WriteAllText(file, "잠긴 외부 변경 내용", new UTF8Encoding(false));
             var beforeLockedPrompts = prompts;
@@ -146,7 +145,7 @@ internal static class FileSyncVerification
             {
                 Poll(window);
                 WaitFor((Task)Call(window, "PollFileChangesAsync")!);
-                Require(document.Text == sharedText, "Locked file must preserve buffer");
+                Require(document.Text == AppendedLog, "Locked file must preserve buffer");
             }
             Require(prompts == beforeLockedPrompts + 1, "A stable locked file must ask once before the read failure");
             Poll(window);
@@ -275,13 +274,12 @@ internal static class FileSyncVerification
 
             File.WriteAllText(file, "확인 중 디스크 변경 전", new UTF8Encoding(false));
             duringConfirmation = () => File.WriteAllText(file, "확인 중 디스크 변경 후 새 버전", new UTF8Encoding(false));
-            var beforeDiskRace = document.Text;
+            var beforeDiskRacePrompts = prompts;
             Poll(window);
-            Require(document.Text == beforeDiskRace, "A disk version changed during approval must not be applied under the old approval");
-            var beforeNewVersionPrompt = prompts;
+            Require(document.Text == "확인 중 디스크 변경 후 새 버전" && prompts == beforeDiskRacePrompts + 1,
+                "Approval must load the latest file even when it changed after the dialog was shown");
             Poll(window);
-            Require(document.Text == "확인 중 디스크 변경 후 새 버전" && prompts == beforeNewVersionPrompt + 1,
-                "A newer disk version must receive a fresh approval before being applied");
+            Require(prompts == beforeDiskRacePrompts + 1, "The version applied after approval must become the new baseline");
 
             VerifyLargeReloads(window, document, file);
 
@@ -311,6 +309,44 @@ internal static class FileSyncVerification
             app.Shutdown();
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    private static void VerifyLogAppendDuringConfirmation(MainWindow window, DocumentViewModel document, string file,
+        PropertyInfo confirmation, bool liveDemo)
+    {
+        var testConfirmation = confirmation.GetValue(null);
+        var timer = Field<DispatcherTimer>(window, "_fileSyncTimer");
+        using var writer = new FileStream(file, liveDemo ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read);
+        writer.Write(Encoding.UTF8.GetBytes(FirstLogEntry));
+        writer.Flush(flushToDisk: true);
+        confirmation.SetValue(null, null);
+        try
+        {
+            const int yes = 6;
+            DocumentDisplayVerification.WithDialogResponse(window, yes, () =>
+            {
+                if (liveDemo)
+                {
+                    timer.Start();
+                    WaitFor(Task.Delay(TimeSpan.FromSeconds(8)));
+                }
+                else Poll(window);
+            }, () =>
+            {
+                if (liveDemo) Thread.Sleep(TimeSpan.FromSeconds(3));
+                writer.Write(Encoding.UTF8.GetBytes(NextLogEntry));
+                writer.Flush(flushToDisk: true);
+            });
+        }
+        finally
+        {
+            timer.Stop();
+            confirmation.SetValue(null, testConfirmation);
+        }
+        var status = Field<System.Windows.Controls.TextBlock>(window, "StatusMessage").Text;
+        var expected = liveDemo ? DemoStart + AppendedLog : AppendedLog;
+        Require(document.Text == expected && !document.IsModified,
+            $"Clicking Yes must reload log entries appended while the confirmation was open. {status}");
     }
 
     private static void VerifyLargeReloads(MainWindow window, DocumentViewModel document, string file)

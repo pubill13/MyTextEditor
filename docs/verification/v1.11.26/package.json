@@ -1,0 +1,18 @@
+{
+  "Version": "1.11.26.0",
+  "ZipExecutableSHA256": "FD54CC9358DB346F9C3373F321A3D7E3184A00FC054FF92C4A5DD38E9CBB1F89",
+  "FixedExecutableSHA256": "FD54CC9358DB346F9C3373F321A3D7E3184A00FC054FF92C4A5DD38E9CBB1F89",
+  "Assets": [
+    {
+      "Name": "OmniEdit.exe",
+      "Size": 80196909,
+      "SHA256": "FD54CC9358DB346F9C3373F321A3D7E3184A00FC054FF92C4A5DD38E9CBB1F89"
+    },
+    {
+      "Name": "OmniEdit-v1.11.26-win-x64.zip",
+      "Size": 74670244,
+      "SHA256": "EE94878BB53E7C83C127329CE496B7BD9BD080C39C0BE04709E865FF46BDF58E"
+    }
+  ],
+  "Verification": "Core 44/44; v1.11.25 failure reproduced; visible Windows demo with log append while the Yes dialog is open; file sync regression up to 300 MB; release package version/SHA-256 verified"
+}

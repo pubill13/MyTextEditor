@@ -87,6 +87,7 @@ internal static class Program
         if (args.Contains("--document-detach")) return DocumentDetachVerification.Run();
         if (args.Contains("--document-panes")) return DocumentPanesVerification.Run();
         if (args.Contains("--file-sync")) return FileSyncVerification.Run();
+        if (args.Contains("--file-sync-demo")) return FileSyncVerification.Run(liveDemo: true);
         if (args.Contains("--word-wrap")) return WordWrapVerification.Run();
         if (args.Contains("--document-display")) return DocumentDisplayVerification.Run();
         if (args.Contains("--document-menu")) return DocumentMenuVerification.Run();

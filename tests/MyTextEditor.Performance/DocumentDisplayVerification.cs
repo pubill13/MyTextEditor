@@ -192,7 +192,7 @@ internal static class DocumentDisplayVerification
         Check(window.Documents.Count == 1 && window.LeftDocuments.Contains(first) && window.RightDocuments.Count == 0 && !Field<MenuItem>(window, "SplitDocumentsMenuItem").IsChecked, "Closing last right document must collapse split");
     }
 
-    internal static void WithDialogResponse(MainWindow owner, int command, Action action)
+    internal static void WithDialogResponse(MainWindow owner, int command, Action action, Action? beforeResponse = null)
     {
         var ownerHandle = new WindowInteropHelper(owner).Handle;
         var threadId = GetWindowThreadProcessId(ownerHandle, out var processId);
@@ -204,7 +204,7 @@ internal static class DocumentDisplayVerification
             var watch = Stopwatch.StartNew();
             while (!cancellation.IsCancellationRequested && watch.Elapsed < TimeSpan.FromSeconds(10))
             {
-                var responded = false;
+                var target = IntPtr.Zero;
                 EnumThreadWindows(threadId, (dialog, _) =>
                 {
                     if (GetWindow(dialog, 4) != ownerHandle || !IsWindowVisible(dialog)) return true; // GW_OWNER
@@ -214,15 +214,23 @@ internal static class DocumentDisplayVerification
                     if (command == 1)
                     {
                         // Windows can render an OK-only error with no IDOK child window.
-                        responded = PostMessage(dialog, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
-                        return !responded;
+                        target = dialog;
+                        return false;
                     }
                     var button = GetDlgItem(dialog, command);
                     if (button == IntPtr.Zero || !IsWindowEnabled(button)) return true;
-                    responded = PostMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
-                    return !responded;
+                    target = button;
+                    return false;
                 }, IntPtr.Zero);
-                if (responded) return true;
+                if (target != IntPtr.Zero)
+                {
+                    var responded = false;
+                    const uint closeDialog = 0x0010;
+                    const uint clickButton = 0x00F5;
+                    try { beforeResponse?.Invoke(); }
+                    finally { responded = PostMessage(target, command == 1 ? closeDialog : clickButton, IntPtr.Zero, IntPtr.Zero); }
+                    if (responded) return true;
+                }
                 Thread.Sleep(20);
             }
             return false;

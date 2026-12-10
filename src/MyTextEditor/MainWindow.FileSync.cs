@@ -286,11 +286,22 @@ public partial class MainWindow
         }
         if (!IsCurrent() || document.Editor.IsReadOnly) return;
         SyncFilesMenuItem.ToolTip = $"파일 변경 모니터링 · {document.DisplayName} 읽는 중";
+        // The dialog asks for the latest contents, so take the read baseline after approval.
+        var beforeRead = await ReadFileSyncStampAsync(state.Path, cancellationToken);
+        if (!IsCurrent()) return;
+        if (!beforeRead.Exists)
+        {
+            state.ApprovedStamp = null;
+            state.WasMissing = true;
+            ReportFileSyncNotice(document, state, "파일이 이동되거나 삭제되어 다시 불러올 수 없습니다.");
+            return;
+        }
+        state.LastPromptedStamp = beforeRead;
+        state.ApprovedStamp = beforeRead;
         var buffer = await _fileService.LoadBufferAsync(state.Path, cancellationToken);
         var afterRead = await ReadFileSyncStampAsync(state.Path, cancellationToken);
-        // Approval applies only to the observed file and buffer versions.
         if (!IsCurrent()) return;
-        if (observed != afterRead)
+        if (beforeRead != afterRead)
         {
             state.ApprovedStamp = null;
             ReportFileSyncNotice(document, state, "읽는 중 파일이 다시 변경되었습니다. 최신 버전을 다시 확인하세요.");
