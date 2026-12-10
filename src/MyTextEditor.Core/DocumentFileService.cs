@@ -49,7 +49,7 @@ public sealed class DocumentFileService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         var timer = System.Diagnostics.Stopwatch.StartNew();
-        var bytes = await File.ReadAllBytesAsync(filePath, cancellationToken).ConfigureAwait(false);
+        var bytes = await ReadEditorFileAsync(filePath, cancellationToken).ConfigureAwait(false);
         var readElapsed = timer.Elapsed;
         timer.Restart();
         (Encoding Encoding, bool HasBom, int PreambleLength) detected;
@@ -89,6 +89,20 @@ public sealed class DocumentFileService
             ReadElapsed = readElapsed,
             DecodeElapsed = timer.Elapsed
         };
+    }
+
+    private static async Task<byte[]> ReadEditorFileAsync(string filePath, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // Windows requires the reader to share write access with an existing writer.
+        await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        // Read a finite snapshot even when another process keeps appending to the file.
+        var length = stream.Length;
+        if (length > Array.MaxLength) throw new IOException("파일이 너무 커서 편집기에 불러올 수 없습니다.");
+        var bytes = GC.AllocateUninitializedArray<byte>((int)length);
+        await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+        return bytes;
     }
 
     public async Task SaveAsync(DocumentState document, string? filePath = null, CancellationToken cancellationToken = default)

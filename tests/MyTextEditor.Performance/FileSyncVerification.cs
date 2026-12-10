@@ -122,26 +122,59 @@ internal static class FileSyncVerification
             Poll(window);
             Require(document.Text == "재생성됨", "Recreated file must reload");
 
+            const string sharedText = "기록 프로그램이 파일을 열어 둔 상태의 최신 내용";
+            using (var writer = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.Read))
+            {
+                writer.Write(Encoding.UTF8.GetBytes(sharedText));
+                writer.Flush(flushToDisk: true);
+                var testConfirmation = confirmation.GetValue(null);
+                confirmation.SetValue(null, null);
+                try
+                {
+                    const int yes = 6;
+                    DocumentDisplayVerification.WithDialogResponse(window, yes, () => Poll(window));
+                }
+                finally { confirmation.SetValue(null, testConfirmation); }
+                var status = Field<System.Windows.Controls.TextBlock>(window, "StatusMessage").Text;
+                Require(document.Text == sharedText && !document.IsModified,
+                    $"Clicking Yes must reload while a writer allows reading but keeps the file open. {status}");
+            }
+
             File.WriteAllText(file, "잠긴 외부 변경 내용", new UTF8Encoding(false));
             var beforeLockedPrompts = prompts;
             using (var locked = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
                 Poll(window);
-                Require(document.Text == "재생성됨", "Locked file must preserve buffer");
+                WaitFor((Task)Call(window, "PollFileChangesAsync")!);
+                Require(document.Text == sharedText, "Locked file must preserve buffer");
             }
             Require(prompts == beforeLockedPrompts + 1, "A stable locked file must ask once before the read failure");
             Poll(window);
-            Require(document.Text == "재생성됨" && prompts == beforeLockedPrompts + 1,
-                "A failed approved read must retain the buffer without repeatedly prompting");
+            Require(document.Text == "잠긴 외부 변경 내용" && prompts == beforeLockedPrompts + 1,
+                "An approved read must apply after the temporary lock clears without another prompt");
+
+            const string persistentlyLockedText = "계속 잠겨 있는 외부 변경 내용";
+            File.WriteAllText(file, persistentlyLockedText, new UTF8Encoding(false));
+            beforeLockedPrompts = prompts;
+            using (var locked = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Poll(window);
+                for (var attempt = 0; attempt < 10; attempt++) WaitFor((Task)Call(window, "PollFileChangesAsync")!);
+                Require(Field<System.Windows.Controls.TextBlock>(window, "StatusMessage").Text.Contains("외부 변경을 읽지 못했습니다", StringComparison.Ordinal),
+                    "A persistent lock must report failure after the retry limit");
+            }
+            Poll(window);
+            Require(document.Text == "잠긴 외부 변경 내용" && prompts == beforeLockedPrompts + 1,
+                "An exhausted retry must keep the current buffer without prompting again");
             WaitFor((Task)Call(window, "ReloadExternalFileAsync")!);
-            Require(document.Text == "잠긴 외부 변경 내용" && prompts == beforeLockedPrompts + 2,
+            Require(document.Text == persistentlyLockedText && prompts == beforeLockedPrompts + 2,
                 "Manual reload must retry a failed file version successfully");
 
             Toggle(window, false);
             File.WriteAllText(file, "자동 감시 OFF 중 수동 변경", new UTF8Encoding(false));
             approve = false;
             WaitFor((Task)Call(window, "ReloadExternalFileAsync")!);
-            Require(document.Text == "잠긴 외부 변경 내용", "Declining manual reload must preserve the buffer while monitoring is OFF");
+            Require(document.Text == persistentlyLockedText, "Declining manual reload must preserve the buffer while monitoring is OFF");
             approve = true;
             WaitFor((Task)Call(window, "ReloadExternalFileAsync")!);
             Require(document.Text == "자동 감시 OFF 중 수동 변경", "Manual reload must work while monitoring is OFF");
@@ -258,7 +291,7 @@ internal static class FileSyncVerification
             Call(window, "StopFileSync");
             WaitFor(closingPoll);
             Require(document.ContentRevision == beforeStop, "Stopping file sync must cancel pending application");
-            Console.WriteLine("PASS file sync confirmation/decline/new version, dirty warning/approved discard, manual OFF/decline/failure retry, approval edit/disk races, revision/encoding, guards, deletion/recreation, own-save Undo, inactive/stability, pending OFF/stop, 30/100/300MB");
+            Console.WriteLine("PASS file sync real Yes dialog with shared writer, bounded lock retries, confirmation/decline, dirty warning/approved discard, manual OFF/decline/failure retry, approval edit/disk races, revision/encoding, guards, deletion/recreation, own-save Undo, inactive/stability, pending OFF/stop, 30/100/300MB");
             return 0;
         }
         catch (Exception exception)

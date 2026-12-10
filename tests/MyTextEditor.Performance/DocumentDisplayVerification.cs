@@ -192,7 +192,7 @@ internal static class DocumentDisplayVerification
         Check(window.Documents.Count == 1 && window.LeftDocuments.Contains(first) && window.RightDocuments.Count == 0 && !Field<MenuItem>(window, "SplitDocumentsMenuItem").IsChecked, "Closing last right document must collapse split");
     }
 
-    private static void WithDialogResponse(MainWindow owner, int command, Action action)
+    internal static void WithDialogResponse(MainWindow owner, int command, Action action)
     {
         var ownerHandle = new WindowInteropHelper(owner).Handle;
         var threadId = GetWindowThreadProcessId(ownerHandle, out var processId);

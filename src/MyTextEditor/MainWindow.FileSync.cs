@@ -10,6 +10,9 @@ namespace MyTextEditor;
 
 public partial class MainWindow
 {
+    private const int SharingViolation = unchecked((int)0x80070020);
+    private const int LockViolation = unchecked((int)0x80070021);
+    private const int MaxApprovedReadAttempts = 10;
     private readonly Dictionary<DocumentViewModel, FileSyncState> _fileSyncStates = [];
     private readonly DispatcherTimer _fileSyncTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly CancellationTokenSource _fileSyncLifetime = new();
@@ -33,6 +36,7 @@ public partial class MainWindow
         public long ApprovedRevision { get; set; }
         public Encoding? ApprovedEncoding { get; set; }
         public bool ApprovedHasBom { get; set; }
+        public int ApprovedReadFailures { get; set; }
     }
 
     private static Task<FileSyncStamp> ReadFileSyncStampAsync(string path, CancellationToken cancellationToken = default) =>
@@ -187,9 +191,15 @@ public partial class MainWindow
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or DecoderFallbackException)
                 {
+                    if (!IsCurrentFileSync(document, state, generation)) continue;
+                    if (exception is IOException { HResult: SharingViolation or LockViolation } &&
+                        ++state.ApprovedReadFailures < MaxApprovedReadAttempts)
+                    {
+                        ReportFileSyncNotice(document, state, "다른 프로그램이 파일을 잠그고 있습니다. 승인한 변경을 다시 읽는 중입니다.");
+                        continue;
+                    }
                     state.ApprovedStamp = null;
-                    if (IsCurrentFileSync(document, state, generation))
-                        ReportFileSyncNotice(document, state, $"외부 변경을 읽지 못했습니다. 파일 메뉴의 '디스크에서 다시 불러오기'로 재시도하세요. {exception.Message}");
+                    ReportFileSyncNotice(document, state, $"외부 변경을 읽지 못했습니다. 파일 메뉴의 '디스크에서 다시 불러오기'로 재시도하세요. {exception.Message}");
                 }
             }
         }
@@ -266,6 +276,7 @@ public partial class MainWindow
             state.ApprovedRevision = revision;
             state.ApprovedEncoding = encoding;
             state.ApprovedHasBom = hasBom;
+            state.ApprovedReadFailures = 0;
         }
         if (document.ContentRevision != revision || document.Encoding != encoding || document.HasByteOrderMark != hasBom)
         {

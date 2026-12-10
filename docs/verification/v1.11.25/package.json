@@ -1,0 +1,18 @@
+{
+  "Version": "1.11.25.0",
+  "ZipExecutableSHA256": "E3A2F70A4D751B216DD468827E2EC705594DC7D3E86F294C45DCA125DC530007",
+  "FixedExecutableSHA256": "E3A2F70A4D751B216DD468827E2EC705594DC7D3E86F294C45DCA125DC530007",
+  "Assets": [
+    {
+      "Name": "OmniEdit.exe",
+      "Size": 80196802,
+      "SHA256": "E3A2F70A4D751B216DD468827E2EC705594DC7D3E86F294C45DCA125DC530007"
+    },
+    {
+      "Name": "OmniEdit-v1.11.25-win-x64.zip",
+      "Size": 74670069,
+      "SHA256": "645C8E9053DF76534B0CBAECEB59813252BF069BC0FB74FC27BCF00DD02F4E9A"
+    }
+  ],
+  "Verification": "Core 44/44; Windows Yes dialog while writer holds file; bounded lock retries; external reload up to 300 MB; document display and encoding regression; release package version/SHA-256 verified"
+}
