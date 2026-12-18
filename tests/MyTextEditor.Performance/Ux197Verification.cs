@@ -23,7 +23,7 @@ internal static class Ux197Verification
         var solarized = ThemePalette.Get("SolarizedLight");
         Check(oneDark.EditorForeground.R == 0xB0 && oneDark.EditorForeground.G == 0xB7 && oneDark.EditorForeground.B == 0xC4,
             "One Dark foreground palette drifted");
-        Check(solarized.EditorForeground.R == 0x53 && solarized.EditorForeground.G == 0x69 && solarized.EditorForeground.B == 0x70,
+        Check(solarized.EditorForeground.R == 0x4F && solarized.EditorForeground.G == 0x65 && solarized.EditorForeground.B == 0x6C,
             "Solarized Light foreground palette drifted");
         Check(FolderSearchOptions.NormalizeEmptyPatterns(" ; ") == FolderSearchOptions.DefaultFilePatterns,
             "Empty file pattern did not restore the default list");

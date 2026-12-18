@@ -60,6 +60,7 @@ public sealed class ThemePalette
         Add("Window", Window); Add("Surface", EditorBackground); Add("SurfaceAlt", Alternate);
         Add("Border", Border); Add("Text", EditorForeground); Add("Muted", MarginForeground);
         Add("Accent", Accent); Add("AccentHover", Hover); Add("Selection", Selection);
+        Add("AccentText", IsDark ? Window : DrawingColor.White);
         Add("Danger", Color(IsDark ? "FF6B78" : "C52A3A"));
         Add("ScrollTrack", ScrollTrack); Add("ScrollThumb", ScrollThumb); Add("ScrollHover", ScrollHover);
         // Default WPF scroll viewers use this system brush for the scrollbar corner.

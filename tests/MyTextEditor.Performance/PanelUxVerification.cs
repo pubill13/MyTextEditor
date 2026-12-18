@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -81,6 +82,7 @@ internal static class PanelUxVerification
         resultOptions.IsExpanded = true; Pump();
         resultOptions.IsExpanded = false; Pump();
         Check(((ComboBoxItem)context.SelectedItem).Content.ToString() == "3", "Folding display options reset the saved context count");
+        Check(resultOptions.Header.ToString()!.Contains("3줄"), "Folded options hide the active context size");
         var searchOptions = Call(window, "CurrentSearchOptions") as MyTextEditor.Core.Models.SearchOptions;
         Check(searchOptions?.ContextLines == 3, "Folded display option no longer reaches search");
         all.Text = "AAA, 한글"; any.Text = "BBB"; exclude.Text = "CC";
@@ -109,6 +111,9 @@ internal static class PanelUxVerification
         Check(exclude.IsKeyboardFocused && exclude.SelectedText == exclude.Text, "Latest Find request lost to Replace");
         conditionMode.IsChecked = false;
         var literal = Field<TextBox>(window, "LiteralFindBox");
+        var clear = Field<Button>(window, "ClearLiteralFindButton");
+        Check(AutomationProperties.GetName(literal) == "찾을 텍스트" && AutomationProperties.GetName(clear) == "검색어 지우기" &&
+            boxes.All(box => !string.IsNullOrWhiteSpace(AutomationProperties.GetName(box))), "Search fields and clear button need accessible names");
         literal.Clear();
         Check(summary.Visibility == Visibility.Collapsed, "Empty literal search still displays an instruction box");
         literal.Text = "기존 단어";
@@ -116,7 +121,15 @@ internal static class PanelUxVerification
         Call(window, "ShowSearchInput"); Pump();
         Check(literal.IsKeyboardFocused && literal.SelectedText == literal.Text,
             "Ordinary Find did not select the current literal query");
+        Check(clear.IsVisible, "Nonempty literal search has no clear action");
+        var conditions = boxes.Select(box => box.Text).ToArray();
+        clear.Focus();
+        clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+        Check(literal.IsKeyboardFocused && literal.Text == "" && !clear.IsVisible &&
+            boxes.Select(box => box.Text).SequenceEqual(conditions), "Clear should affect only the query and return focus");
+        literal.Text = "기존 단어";
         conditionMode.IsChecked = true;
+        Check(clear.Visibility == Visibility.Collapsed && literal.Text == "기존 단어", "Inactive query should be preserved with clear hidden");
         Field<CheckBox>(window, "MatchCaseCheck").IsChecked = true;
         Field<CheckBox>(window, "WholeWordCheck").IsChecked = true;
         Field<ComboBox>(window, "ContextLinesCombo").SelectedIndex = 2;
@@ -195,8 +208,24 @@ internal static class PanelUxVerification
             foreach (double width in new[] { 1040d, 1920d })
             {
                 window.Width = width; window.Height = 720; window.UpdateLayout(); Pump();
-                Field<CheckBox>(window, "UseConditionSearchCheck").IsChecked = true;
                 Field<ColumnDefinition>(window, "ToolColumn").Width = new GridLength(280);
+                Field<CheckBox>(window, "UseConditionSearchCheck").IsChecked = false;
+                Field<TextBox>(window, "LiteralFindBox").Text = "요청 처리 완료";
+                scroll.ScrollToTop(); window.UpdateLayout(); Pump();
+                var clear = Field<Button>(window, "ClearLiteralFindButton");
+                var keyHint = Field<TextBlock>(window, "FindKeyHint");
+                Check(clear.IsVisible && keyHint.IsVisible && keyHint.ActualWidth >= keyHint.DesiredSize.Width - 1,
+                    $"Find clear action or keyboard hint clipped at minimum panel width: {palette.Id}");
+                Check(Contrast(search) >= 4.5, $"Primary action text is difficult to read: {palette.Id}");
+                var caption = Descendants<TextBlock>(search).Single();
+                Check(((SolidColorBrush)caption.Foreground).Color == ((SolidColorBrush)search.Foreground).Color,
+                    $"Primary action caption lost its contrast: {palette.Id}");
+                var edit = Field<Button>(window, "FavoriteToolsEditButton");
+                var host = Field<Grid>(window, "FavoriteToolbarHost");
+                Check(edit.TranslatePoint(new Point(), host).X + edit.ActualWidth <= host.ActualWidth + 1,
+                    $"Favorite edit button clipped at {width}/{palette.Id}");
+                if (width == 1040) Capture(window, palette.Id + "-find");
+                Field<CheckBox>(window, "UseConditionSearchCheck").IsChecked = true;
                 window.UpdateLayout(); Pump();
                 foreach (var hint in new[] { Field<TextBlock>(window, "ConditionInputHint"), Field<TextBlock>(window, "ConditionInputExample") })
                 {
@@ -240,6 +269,18 @@ internal static class PanelUxVerification
             }
         }
         Console.WriteLine("PASS fixed Find command and primary button bounds at 1040/1920 logical pixels, all five palettes");
+    }
+
+    private static double Contrast(Button button)
+    {
+        static double Luminance(System.Windows.Media.Brush brush)
+        {
+            var color = ((SolidColorBrush)brush).Color;
+            return 0.2126 * color.ScR + 0.7152 * color.ScG + 0.0722 * color.ScB;
+        }
+        var foreground = Luminance(button.Foreground);
+        var background = Luminance(button.Background);
+        return (Math.Max(foreground, background) + 0.05) / (Math.Min(foreground, background) + 0.05);
     }
 
     private static void VerifyFavorites(MainWindow window)

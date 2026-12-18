@@ -298,7 +298,7 @@ internal static class MergeSourceExploration
             var secondAccepted = second.GetAwaiter().GetResult();
             var diskMatches = File.ReadAllText(path) == expected;
             var editorMatches = editor.GetText() == expected;
-            var state = diskMatches && editorMatches ? "PASS" : "FAIL";
+            var state = secondAccepted && diskMatches && editorMatches && !editor.IsModified && !view.HasUnsavedChanges ? "PASS" : "FAIL";
             if (!overlapped && state == "PASS") state = "INCONCLUSIVE";
             results.Add(new($"OVERLAPPING-SAVE-{round}", state,
                 $"Two same-side saves (64 MiB then {expected.Length} chars): overlap observed={overlapped}, first accepted={firstAccepted}, second accepted={secondAccepted}, disk matches latest={diskMatches}, editor matches latest={editorMatches}, native modified={editor.IsModified}, view unsaved={view.HasUnsavedChanges}. No external-change baseline was set on this fixture."));

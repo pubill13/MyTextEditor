@@ -428,8 +428,7 @@ internal static class FileOpenBurstVerification
 // Real EXE runs use the normal settings path. Preserve it without restoring over a new user session.
 internal sealed class FileOpenTestSettingsSnapshot
 {
-    private readonly string _settingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyTextEditor", "settings.json");
+    private readonly string _settingsPath = SettingsService.FilePath;
     private readonly string _backupPath;
     private readonly string _processName;
     private readonly bool _existed;

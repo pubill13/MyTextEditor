@@ -26,6 +26,8 @@ public partial class DiffTabView : System.Windows.Controls.UserControl
     private readonly TextDiffEngine _diffEngine = new();
     private readonly TextMergeService _mergeService = new();
     private readonly DocumentFileService _fileService = new();
+    private readonly SemaphoreSlim _leftSaveGate = new(1, 1);
+    private readonly SemaphoreSlim _rightSaveGate = new(1, 1);
     private DiffWindowCallbacks _callbacks;
     private DiffAppearance _appearance;
     private readonly DispatcherTimer _recompareTimer;
@@ -909,8 +911,23 @@ public partial class DiffTabView : System.Windows.Controls.UserControl
         if (_resourcesReleased) return false;
         ++_externalOperationCount;
         ++_externalCheckGeneration;
-        try { return await SaveEndpointUnmonitoredAsync(left, saveAs); }
-        finally { --_externalOperationCount; RequestExternalChangeCheck(); }
+        // A later save needs the file stamp committed by the previous write on this side.
+        var gate = left ? _leftSaveGate : _rightSaveGate;
+        var endpoint = left ? _left : _right;
+        var revision = (left ? _leftEditor : _rightEditor).ContentRevision;
+        await gate.WaitAsync();
+        try
+        {
+            if (_resourcesReleased || !ReferenceEquals(endpoint, left ? _left : _right)
+                || revision != (left ? _leftEditor : _rightEditor).ContentRevision) return false;
+            return await SaveEndpointUnmonitoredAsync(left, saveAs);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            WpfMessageBox.Show(Window.GetWindow(this), exception.Message, "저장 실패", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
+        finally { gate.Release(); --_externalOperationCount; RequestExternalChangeCheck(); }
     }
 
     private async Task<bool> SaveEndpointUnmonitoredAsync(bool left, bool saveAs)
@@ -924,9 +941,10 @@ public partial class DiffTabView : System.Windows.Controls.UserControl
             return await _callbacks.SaveSourceAsync(id);
         }
         var destination = saveAs ? null : endpoint.FilePath;
-        if (destination is not null && HasExternalChange(endpoint))
+        var expected = destination is null ? default : FileSyncStamp.Read(destination);
+        if (destination is not null && HasExternalChange(endpoint, expected))
         {
-            var choice = WpfMessageBox.Show(Window.GetWindow(this), "파일이 외부에서 변경되었습니다.\n\n예: 덮어쓰기   아니요: 다른 이름으로 저장", "외부 변경 감지", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+            var choice = WpfMessageBox.Show(Window.GetWindow(this), "파일이 외부에서 변경되었습니다.\n\n예: 덮어쓰기   아니요: 다른 이름으로 저장", "외부 변경 감지", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
             if (choice == MessageBoxResult.Cancel) return false;
             if (choice == MessageBoxResult.No) destination = null;
         }
@@ -935,6 +953,7 @@ public partial class DiffTabView : System.Windows.Controls.UserControl
             var dialog = new WpfSaveFileDialog { FileName = endpoint.DisplayName, Filter = "텍스트 파일|*.txt|모든 파일|*.*" };
             if (dialog.ShowDialog(Window.GetWindow(this)) != true) return false;
             destination = dialog.FileName;
+            expected = FileSyncStamp.Read(destination);
         }
         var state = new DocumentState
         {
@@ -946,7 +965,7 @@ public partial class DiffTabView : System.Windows.Controls.UserControl
         {
             if (endpoint.IsMissingFolderFile && !File.Exists(destination))
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!);
-            await _fileService.SaveAsync(state, destination);
+            await Task.Run(() => _fileService.SaveAsync(state, destination, expectedDestination: expected));
             return Dispatcher.Invoke(() =>
             {
                 if (_resourcesReleased || !ReferenceEquals(endpoint, left ? _left : _right)) return false;
@@ -975,12 +994,11 @@ public partial class DiffTabView : System.Windows.Controls.UserControl
         }
     }
 
-    private static bool HasExternalChange(DiffEndpoint endpoint)
+    private static bool HasExternalChange(DiffEndpoint endpoint, FileSyncStamp current)
     {
-        if (endpoint.IsMissingFolderFile && endpoint.FilePath is { } missingPath) return File.Exists(missingPath) || Directory.Exists(missingPath);
+        if (endpoint.IsMissingFolderFile && endpoint.FilePath is { } missingPath) return current.Exists || Directory.Exists(missingPath);
         if (endpoint.FilePath is null || endpoint.SourceFileLength is null || endpoint.SourceFileLastWriteUtc is null) return false;
-        var info = new FileInfo(endpoint.FilePath);
-        return !info.Exists || info.Length != endpoint.SourceFileLength || info.LastWriteTimeUtc != endpoint.SourceFileLastWriteUtc;
+        return !current.Exists || current.Length != endpoint.SourceFileLength || current.LastWriteUtc != endpoint.SourceFileLastWriteUtc;
     }
 
     private void Editor_ShortcutRequested(object? sender, EditorShortcutEventArgs e)
@@ -1158,13 +1176,16 @@ public partial class DiffTabView : System.Windows.Controls.UserControl
 
     public static async Task<DiffEndpoint> LoadFileEndpointAsync(string path)
     {
+        var before = FileSyncStamp.Read(path);
         var state = await new DocumentFileService().LoadAsync(path);
+        if (FileSyncStamp.Read(path) != before)
+            throw new IOException("비교 파일을 읽는 중 내용이 변경되었습니다. 다시 열어 주세요.");
         var info = new FileInfo(path);
         return new DiffEndpoint
         {
             Kind = DiffEndpointKind.File, DisplayName = info.Name, Text = state.Text,
             FilePath = info.FullName, Encoding = state.Encoding, HasByteOrderMark = state.HasByteOrderMark,
-            NewLine = state.NewLine, SourceFileLength = info.Length, SourceFileLastWriteUtc = info.LastWriteTimeUtc
+            NewLine = state.NewLine, SourceFileLength = before.Length, SourceFileLastWriteUtc = before.LastWriteUtc
         };
     }
 

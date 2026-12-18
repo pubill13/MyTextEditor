@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
+using MyTextEditor.Core;
 using MyTextEditor.Models;
 using MyTextEditor.Services;
 
@@ -21,8 +22,6 @@ public partial class MainWindow
     private long _fileSyncGeneration;
     private CancellationTokenSource? _fileSyncPollCancellation;
 
-    private readonly record struct FileSyncStamp(bool Exists, long Length, DateTime LastWriteUtc, DateTime CreationUtc);
-
     private sealed class FileSyncState(string path, FileSyncStamp stamp)
     {
         public string Path { get; } = path;
@@ -40,24 +39,14 @@ public partial class MainWindow
     }
 
     private static Task<FileSyncStamp> ReadFileSyncStampAsync(string path, CancellationToken cancellationToken = default) =>
-        Task.Run(() => ReadFileSyncStamp(path, cancellationToken), cancellationToken);
-
-    private static FileSyncStamp ReadFileSyncStamp(string path, CancellationToken cancellationToken)
-    {
-            cancellationToken.ThrowIfCancellationRequested();
-            var info = new FileInfo(path);
-            info.Refresh();
-            return info.Exists
-                ? new FileSyncStamp(true, info.Length, info.LastWriteTimeUtc, info.CreationTimeUtc)
-                : new FileSyncStamp(false, 0, default, default);
-    }
+        Task.Run(() => FileSyncStamp.Read(path, cancellationToken), cancellationToken);
 
     // One background sweep avoids scheduling one worker and UI continuation per open file.
     private static Task<(DocumentViewModel Document, FileSyncState State, FileSyncStamp Stamp, string? Error)[]> ReadFileSyncBatchAsync(
         KeyValuePair<DocumentViewModel, FileSyncState>[] entries, CancellationToken cancellationToken) => Task.Run(() =>
         entries.Select(entry =>
         {
-            try { return (entry.Key, entry.Value, ReadFileSyncStamp(entry.Value.Path, cancellationToken), (string?)null); }
+            try { return (entry.Key, entry.Value, FileSyncStamp.Read(entry.Value.Path, cancellationToken), (string?)null); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             { return (entry.Key, entry.Value, default(FileSyncStamp), exception.Message); }
         }).ToArray(), cancellationToken);

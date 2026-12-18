@@ -111,7 +111,13 @@ public partial class MainWindow
     {
         if (e.Key != System.Windows.Input.Key.Enter) return;
         e.Handled = true;
-        FindOccurrence(false);
+        FindOccurrence(e.KeyboardDevice.Modifiers == System.Windows.Input.ModifierKeys.Shift);
+    }
+
+    private void ClearLiteralFind_Click(object sender, RoutedEventArgs e)
+    {
+        LiteralFindBox.Clear();
+        LiteralFindBox.Focus();
     }
 
     private void FindOccurrence_Click(object sender, RoutedEventArgs e)
@@ -161,7 +167,7 @@ public partial class MainWindow
         {
             var condition = ActiveSearchCondition();
             var options = CurrentSearchOptions();
-            var summary = ActiveSearchSummary();
+            var search = CaptureSearch(options);
             var documents = Documents.ToArray();
             var groups = new List<(SearchResultSource, IReadOnlyList<SearchResult>)>();
             UpdateConditionSummary();
@@ -186,10 +192,12 @@ public partial class MainWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (_windowClosed || _closingInProgress) return;
             var count = groups.Sum(group => group.Item2.Count);
-            await AddMultiSourceSessionAsync($"열린 파일 · {count:N0}", $"열린 문서 {groups.Count:N0}개에서 {count:N0}개 일치 · 결과를 누르면 해당 문서로 이동", groups, cancellation.Token);
+            await AddMultiSourceSessionAsync($"열린 파일 · {ShortSearchSummary(search.Summary)} · {count:N0}",
+                $"열린 문서 {groups.Count:N0}개에서 {count:N0}개 일치 · 결과를 누르면 해당 문서로 이동",
+                search.Summary, groups, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_windowClosed || _closingInProgress) return;
-            RecordRecentSearch(summary, options);
+            RecordRecentSearch(search);
             StatusMessage.Text = $"열린 파일에서 {count:N0}개를 찾았습니다.";
             if (count == 0) ShowNoSearchResults(owner);
         }
@@ -259,6 +267,7 @@ public partial class MainWindow
         {
             var condition = ActiveSearchCondition();
             var options = CurrentSearchOptions();
+            var search = CaptureSearch(options);
             using var cancellation = new CancellationTokenSource();
             _folderSearchCancellation = cancellation;
             CancelFolderSearchButton.Visibility = Visibility.Visible;
@@ -279,14 +288,15 @@ public partial class MainWindow
                 (Source: new SearchResultSource { DisplayName = Path.GetFileName(file.FilePath), FilePath = file.FilePath,
                     FileLength = file.Length, LastWriteTimeUtc = file.LastWriteUtc }, Matches: file.Matches)).ToArray();
             var count = groups.Sum(group => group.Matches.Count);
-            await AddMultiSourceSessionAsync($"폴더 · {count:N0}",
-                $"{folder} · 검사 {result.FilesScanned:N0}개 · 일치 {count:N0}개 · 실패 {result.Failures.Count:N0}개", groups, cancellation.Token);
+            await AddMultiSourceSessionAsync($"폴더 · {ShortSearchSummary(search.Summary)} · {count:N0}",
+                $"{folder} · 검사 {result.FilesScanned:N0}개 · 일치 {count:N0}개 · 실패 {result.Failures.Count:N0}개",
+                search.Summary, groups, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_windowClosed || _closingInProgress) return;
             if (result.Failures.Count > 0)
                 StatusMessage.Text = $"검색 완료 · {count:N0}개 일치 · 읽기 실패/변경 {result.Failures.Count:N0}개: {string.Join("; ", result.Failures.Take(3).Select(f => Path.GetFileName(f.FilePath) + " " + f.Message))}";
             else StatusMessage.Text = $"검색 완료 · {result.FilesScanned:N0}개 파일 · {count:N0}개 일치";
-            RecordRecentSearch(ActiveSearchSummary(), options);
+            RecordRecentSearch(search);
             if (count == 0) ShowNoSearchResults(owner, result.Failures.Count);
         }
         catch (OperationCanceledException) { StatusMessage.Text = "폴더 검색을 중단했습니다."; }
@@ -311,6 +321,12 @@ public partial class MainWindow
         WholeWordCheck.IsChecked == true, SelectedNumber(ContextLinesCombo));
 
     private string ActiveSearchSummary() => UseConditionSearchCheck.IsChecked == true ? ConditionSummaryText.Text : LiteralFindBox.Text;
+
+    private static string ShortSearchSummary(string summary)
+    {
+        if (summary.Length <= 28) return summary;
+        return summary[..(char.IsHighSurrogate(summary[27]) ? 27 : 28)] + "…";
+    }
 
     private IReadOnlyList<SearchResult> SearchOpenDocumentMatches(string text, ConditionNode condition,
         SearchOptions options, CancellationToken cancellationToken)
@@ -384,17 +400,43 @@ public partial class MainWindow
         }
     }
 
-    private async Task AddMultiSourceSessionAsync(string title, string description, IEnumerable<(SearchResultSource Source, IReadOnlyList<SearchResult> Matches)> groups, CancellationToken cancellationToken)
+    private static IEnumerable<SearchResultRow> SourceRows(SearchResultSource source, IReadOnlyList<SearchResult> matches)
+    {
+        // Both lists are in line order. Overlapping windows can include an upcoming match
+        // as a neighbour, so use the source's match list to classify each line once.
+        var lastLine = 0;
+        var nextMatch = 0;
+        foreach (var match in matches)
+        {
+            if (match.Context.Count == 0)
+            {
+                // Open-document searches intentionally collect only the matched lines.
+                yield return new SearchResultRow(match.LineNumber, match.Text) { Source = source };
+                continue;
+            }
+            foreach (var line in match.Context)
+            {
+                if (line.LineNumber <= lastLine) continue;
+                lastLine = line.LineNumber;
+                var isMatch = nextMatch < matches.Count && matches[nextMatch].LineNumber == lastLine;
+                if (isMatch) nextMatch++;
+                yield return new SearchResultRow(lastLine, line.Text, !isMatch) { Source = source };
+            }
+        }
+    }
+
+    private async Task AddMultiSourceSessionAsync(string title, string description, string summary,
+        IEnumerable<(SearchResultSource Source, IReadOnlyList<SearchResult> Matches)> groups, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_windowClosed || _closingInProgress) return;
-        var session = new SearchResultSession { Title = title, ToolTip = description, ConditionSummary = title, Description = description };
+        var session = new SearchResultSession { Title = title, ToolTip = $"{summary}\n{description}", ConditionSummary = summary, Description = description };
         var retainedSources = new List<SearchResultSource>();
         foreach (var (source, matches) in groups)
         {
-            foreach (var match in matches)
+            foreach (var row in SourceRows(source, matches))
             {
-                session.Rows.Add(new SearchResultRow(match.LineNumber, match.Text) { Source = source });
+                session.Rows.Add(row);
                 if (session.Rows.Count % 2048 == 0)
                 {
                     await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);

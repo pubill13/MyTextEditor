@@ -6,8 +6,7 @@ namespace MyTextEditor.Services;
 
 public static class SettingsService
 {
-    private static readonly string DirectoryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyTextEditor");
-    private static readonly string FilePath = Path.Combine(DirectoryPath, "settings.json");
+    public static string FilePath { get; } = Path.Combine(EditorData.Root, "settings.json");
 
     public static UserSettings Load()
     {
@@ -22,7 +21,7 @@ public static class SettingsService
         try
         {
             var json = File.ReadAllText(FilePath);
-            var settings = JsonSerializer.Deserialize<UserSettings>(json) ?? new UserSettings();
+            var settings = JsonSerializer.Deserialize<UserSettings>(json) ?? throw new JsonException("설정 파일이 비어 있습니다.");
             using (var document = JsonDocument.Parse(json))
                 MigrateSearchModeFields(document.RootElement, settings);
             var normalization = Normalize(settings);
@@ -44,8 +43,8 @@ public static class SettingsService
             var item = recent[index];
             if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("Search", out var search) &&
                 search.ValueKind == JsonValueKind.Object && !search.TryGetProperty("UseConditions", out _) &&
-                settings.RecentSearches[index].Search is not null)
-                settings.RecentSearches[index].Search.UseConditions = HasSavedConditions(settings.RecentSearches[index].Search);
+                settings.RecentSearches[index]?.Search is { } saved)
+                saved.UseConditions = HasSavedConditions(saved);
         }
     }
 
@@ -58,7 +57,7 @@ public static class SettingsService
     {
         ArgumentNullException.ThrowIfNull(settings);
         _ = Normalize(settings);
-        Directory.CreateDirectory(DirectoryPath);
+        Directory.CreateDirectory(EditorData.Root);
         var temporaryPath = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

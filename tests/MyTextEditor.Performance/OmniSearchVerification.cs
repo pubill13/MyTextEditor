@@ -12,7 +12,9 @@ using MyTextEditor;
 using MyTextEditor.Models;
 using MyTextEditor.Services;
 using Application = System.Windows.Application;
+using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
+using ComboBox = System.Windows.Controls.ComboBox;
 using TextBox = System.Windows.Controls.TextBox;
 
 internal static class OmniSearchVerification
@@ -47,7 +49,8 @@ internal static class OmniSearchVerification
                 !window.Documents[0].IsModified,
                 "Command-line file did not replace initial blank tab");
             Field<CheckBox>(window, "FolderSearchCheck").IsChecked = false;
-            Field<System.Windows.Controls.ComboBox>(window, "ContextLinesCombo").SelectedIndex = 0;
+            var context = Field<ComboBox>(window, "ContextLinesCombo");
+            context.SelectedIndex = 0;
             Field<CheckBox>(window, "MatchCaseCheck").IsChecked = false;
             Field<CheckBox>(window, "WholeWordCheck").IsChecked = false;
             Field<CheckBox>(window, "UseConditionSearchCheck").IsChecked = true;
@@ -67,12 +70,16 @@ internal static class OmniSearchVerification
             Require(window.SearchSessions.Last().Rows.Count == 2, "All Find did not create result rows");
 
             var previousSessions = window.SearchSessions.Count;
+            context.SelectedIndex = 2;
             Call(window, "SearchOpenDocuments_Click", window, new RoutedEventArgs());
             PumpUntil(() => window.SearchSessions.Count > previousSessions);
+            context.SelectedIndex = 0;
             Require(window.SearchSessions.Last().Rows.Count == 2 &&
-                window.SearchSessions.Last().Rows.All(row => row.Source?.Document == window.Documents[0] && row.Source.Snapshot is null),
+                window.SearchSessions.Last().Rows.All(row => !row.IsContext && row.Source?.Document == window.Documents[0] && row.Source.Snapshot is null),
                 "Open-document search lost snapshot/source");
             var openResults = window.SearchSessions.Last();
+            Require(openResults.Title.Contains("AAA") && openResults.ConditionSummary == "AAA",
+                "Open-document result tab lost the executed query");
             window.Documents[0].Editor.ReplaceAll("modified");
             Require(openResults.Rows[0].Text == "가😀 AAA" && openResults.Rows[1].Text == "AAA 끝" &&
                 openResults.Rows[0].Source!.DocumentRevision != window.Documents[0].ContentRevision,
@@ -100,6 +107,7 @@ internal static class OmniSearchVerification
             Call(window, "CopyAllResults_Click", window, new RoutedEventArgs());
             Require(System.Windows.Clipboard.GetText().Contains("다른 AAA", StringComparison.Ordinal),
                 "Folder result copy failed");
+            VerifyFolderContextAndHistory(window, otherFolder);
             Field<CheckBox>(window, "FolderSearchCheck").IsChecked = false;
             var largeText = string.Concat(Enumerable.Repeat("unmatched data 0123456789\n", 60000)) + "AAA retained 😀";
             window.Documents[0].Editor.ReplaceAll(largeText);
@@ -113,10 +121,16 @@ internal static class OmniSearchVerification
             Call(window, "SearchOpenDocuments_Click", window, new RoutedEventArgs());
             Require(window.SearchSessions.Count == previousSessions,
                 "Open-document search blocked the initiating UI event");
+            Field<TextBox>(window, "LiteralFindBox").Text = "다음 검색어";
+            Require(!Field<Button>(window, "SearchOpenButton").IsEnabled && !Field<Button>(window, "SearchAllButton").IsEnabled,
+                "Search commands must remain disabled during an active scan");
             PumpUntil(() => window.SearchSessions.Count > previousSessions);
             Require(window.SearchSessions.Last().Rows.Count == 1 && window.SearchSessions.Last().Rows[0].Text == "AAA retained 😀" &&
                 window.SearchSessions.Last().Rows[0].Source!.Snapshot is null,
                 "Large open-document scan lost match content or retained a full snapshot");
+            Require(Field<UserSettings>(window, "_settings").RecentSearches[0].Search.LiteralText == "AAA"
+                && Field<Button>(window, "SearchOpenButton").IsEnabled,
+                "Typing during search changed history or left search commands disabled");
             VerifyNoResults(window, otherFolder);
             Console.WriteLine("PASS startup file, Unicode ordinary find, All Find, open-file and folder results");
             return 0;
@@ -132,6 +146,39 @@ internal static class OmniSearchVerification
             if (Path.GetFullPath(directory).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase))
                 Directory.Delete(directory, true);
         }
+    }
+
+    private static void VerifyFolderContextAndHistory(MainWindow window, string folder)
+    {
+        File.WriteAllText(Path.Combine(folder, "context.log"), "머리\n일치 A\n일치 B\n사이\n일치 C\n꼬리\n범위 밖");
+        File.WriteAllText(Path.Combine(folder, "another.log"), "앞\n일치 D\n뒤");
+        var input = Field<TextBox>(window, "LiteralFindBox");
+        var context = Field<ComboBox>(window, "ContextLinesCombo");
+        Field<TextBox>(window, "SearchFolderPathBox").Text = folder;
+        context.SelectedIndex = 1;
+        input.Text = "일치";
+        var previous = window.SearchSessions.Count;
+        Call(window, "Search_Click", window, new RoutedEventArgs());
+        input.Text = "AAA";
+        context.SelectedIndex = 0;
+        PumpUntil(() => window.SearchSessions.Count > previous);
+        var session = window.SearchSessions.Last();
+        var first = session.Rows.Where(row => row.SourceLabel == "context.log").ToArray();
+        var second = session.Rows.Where(row => row.SourceLabel == "another.log").ToArray();
+        Require(first.Select(row => row.LineNumber).SequenceEqual([1, 2, 3, 4, 5, 6]) &&
+            first.Where(row => !row.IsContext).Select(row => row.LineNumber).SequenceEqual([2, 3, 5]) &&
+            second.Select(row => row.IsContext).SequenceEqual([true, false, true]),
+            "Folder context must merge overlaps, preserve match flags, and restart at every file");
+        var recent = Field<UserSettings>(window, "_settings").RecentSearches[0];
+        Require(recent.Summary == "일치" && recent.Search.LiteralText == "일치" && recent.Search.Options.ContextLines == 1 &&
+            session.Title.Contains("일치") && input.Text == "AAA",
+            "Folder search must retain the executed criteria without overwriting new input");
+        Call(window, "SearchTabMenuCopyCondition_Click", new MenuItem { DataContext = session }, new RoutedEventArgs());
+        Require(System.Windows.Clipboard.GetText() == "일치", "Copy condition must copy the query, not a tab label");
+        Call(window, "CopyAllResults_Click", window, new RoutedEventArgs());
+        Require(System.Windows.Clipboard.GetText().Split(Environment.NewLine).Order().SequenceEqual(["일치 A", "일치 B", "일치 C", "일치 D"]),
+            "Copy all must exclude surrounding folder context");
+        Console.WriteLine("PASS overlapping folder context, condition copy and search history during edits");
     }
 
     private static void VerifyRepeatedEnter(MainWindow window)
@@ -150,6 +197,16 @@ internal static class OmniSearchVerification
                 document.Editor.SelectedText == "AAA" && document.Text == original && !document.IsModified,
                 "Find Enter must advance, wrap and keep the query focused without changing the document");
         }
+        keybd_event(0x10, 0, 0, UIntPtr.Zero);
+        try { PressEnter(); }
+        finally
+        {
+            keybd_event(0x10, 0, 2, UIntPtr.Zero);
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+        Require(input.IsKeyboardFocused && document.Editor.CurrentLine == 2 && document.Editor.SelectedText == "AAA" &&
+            Field<TextBlock>(window, "StatusMessage").Text.Contains("문서 끝") && !document.IsModified,
+            "Shift+Enter must wrap backwards while preserving focus and content");
         document.Editor.FocusEditor();
         PressEnter();
         Require(document.IsModified && document.Text != original, "Editor Enter must still edit after returning focus");

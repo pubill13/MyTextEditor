@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <StartupObject>MyTextEditor.Program</StartupObject>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
@@ -11,9 +11,9 @@
     <AssemblyName>OmniEdit</AssemblyName>
     <RootNamespace>MyTextEditor</RootNamespace>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
-    <Version>1.11.26</Version>
-    <AssemblyVersion>1.11.26.0</AssemblyVersion>
-    <FileVersion>1.11.26.0</FileVersion>
+    <Version>1.12.0</Version>
+    <AssemblyVersion>1.12.0.0</AssemblyVersion>
+    <FileVersion>1.12.0.0</FileVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <PublishSingleFile>true</PublishSingleFile>
@@ -21,6 +21,7 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
   <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
     <Resource Include="Assets\AppIcon.ico" />
     <ProjectReference Include="..\MyTextEditor.Core\MyTextEditor.Core.csproj" />
     <PackageReference Include="Scintilla5.NET" Version="7.0.0" />

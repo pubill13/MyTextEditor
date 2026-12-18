@@ -172,8 +172,9 @@ public partial class MainWindow
         FavoriteToolsEditButton.Measure(unlimited);
         var commandWidth = PrimaryToolbarPanel.DesiredSize.Width +
             FavoriteOverflowButton.DesiredSize.Width + FavoriteToolsEditButton.DesiredSize.Width + 24;
-        var overflow = MainToolbarGrid.ActualWidth < commandWidth + ToolbarFontPanel.DesiredSize.Width;
-        var wrap = overflow && MainToolbarGrid.ActualWidth < commandWidth + ToolbarOverflowPanel.DesiredSize.Width;
+        var available = Math.Min(MainToolbarGrid.ActualWidth, Math.Max(0, ActualWidth - 16));
+        var overflow = available < commandWidth + ToolbarFontPanel.DesiredSize.Width;
+        var wrap = overflow && available < commandWidth + ToolbarOverflowPanel.DesiredSize.Width;
         foreach (var decoration in decorations) decoration.Visibility = wrap ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetColumnSpan(PrimaryToolbarPanel, wrap ? 3 : 1);
         Grid.SetRow(FavoriteToolbarHost, wrap ? 1 : 0);

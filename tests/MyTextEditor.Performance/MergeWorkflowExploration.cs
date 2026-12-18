@@ -135,8 +135,12 @@ internal static class MergeWorkflowExploration
                 main.Documents[0].Editor.ReplaceAll(updated);
                 view.RefreshSourceState();
                 var generation = Field<int>(view, "_generation");
-                Click(view, "원본 다시 불러오기");
-                PumpUntil(() => Field<int>(view, "_generation") > generation && Field<TextDiffResult?>(view, "_result") is not null && Field<CancellationTokenSource?>(view, "_comparisonCancellation") is null);
+                Respond(workspace, 6, () =>
+                {
+                    Click(view, "원본 다시 불러오기");
+                    // Reload may first marshal back from the native editor to WPF.
+                    PumpUntil(() => Field<int>(view, "_generation") > generation && Field<TextDiffResult?>(view, "_result") is not null && Field<CancellationTokenSource?>(view, "_comparisonCancellation") is null);
+                });
                 var displayed = Field<ScintillaEditorHost>(view, "_leftEditor").GetText();
                 Check(displayed == updated && view.DifferenceCount == 0, $"Real linked source reload: initial differences={oldCount}, displayed latest={displayed == updated}, post-reload differences={view.DifferenceCount}, expected=0");
                 return "Actual MainWindow source callbacks + Reload button routed event: refreshed text and comparison agree.";

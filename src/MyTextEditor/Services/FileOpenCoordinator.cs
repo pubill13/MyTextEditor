@@ -38,6 +38,7 @@ public sealed class FileOpenCoordinator : IDisposable
     public FileOpenCoordinator(Dispatcher dispatcher, string? instanceName = null)
     {
         _dispatcher = dispatcher;
+        instanceName ??= EditorData.InstanceName;
         var user = WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Windows 사용자 ID를 확인할 수 없습니다.");
         _pipeName = $"OmniEdit.FileOpen.v2.{user}.{Process.GetCurrentProcess().SessionId}" +
             (instanceName is null ? string.Empty : "." + instanceName);

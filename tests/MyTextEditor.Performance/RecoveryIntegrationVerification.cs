@@ -68,7 +68,7 @@ internal static class RecoveryIntegrationVerification
             var path = Directory.GetFiles(root, "*.recovery", SearchOption.AllDirectories).Single();
             var original = await File.ReadAllBytesAsync(path);
             Check(await Checkpoint(window, document), "Unchanged checkpoint rejected");
-            Check(original.SequenceEqual(await File.ReadAllBytesAsync(path)), "Unchanged document was captured again");
+            Check((await File.ReadAllBytesAsync(path)).AsSpan().SequenceEqual(original), "Unchanged document was captured again");
 
             document.Editor.ReplaceAll("checkpoint write failure");
             await using (var denyReplace = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -78,17 +78,17 @@ internal static class RecoveryIntegrationVerification
                 Check(window.Documents.Contains(document) && app.Windows.Count == count && document.IsModified,
                     "Checkpoint failure moved or lost the document");
             }
-            Check(original.SequenceEqual(await File.ReadAllBytesAsync(path)), "Failed transfer replaced the recovery checkpoint");
+            Check((await File.ReadAllBytesAsync(path)).AsSpan().SequenceEqual(original), "Failed transfer replaced the recovery checkpoint");
             typeof(MainWindow).GetField("_closingAllDocuments", Hidden)!.SetValue(window, true);
             await (Task)Call(window, "CaptureRecoveryDocumentsAsync")!;
             typeof(MainWindow).GetField("_closingAllDocuments", Hidden)!.SetValue(window, false);
-            Check(original.SequenceEqual(await File.ReadAllBytesAsync(path)), "Close-all allowed periodic checkpoint publication");
+            Check((await File.ReadAllBytesAsync(path)).AsSpan().SequenceEqual(original), "Close-all allowed periodic checkpoint publication");
 
             document.Editor.ReplaceAll(new string('a', 3_000_000));
             var capturing = Checkpoint(window, document);
             document.Editor.ReplaceAll("edited during capture");
             Check(!await capturing, "Edited capture was published");
-            Check(original.SequenceEqual(await File.ReadAllBytesAsync(path)), "Cancelled capture replaced previous checkpoint");
+            Check((await File.ReadAllBytesAsync(path)).AsSpan().SequenceEqual(original), "Cancelled capture replaced previous checkpoint");
             Check(await Checkpoint(window, document), "Retry checkpoint failed");
             document.Editor.ReplaceAll(new string('b', 3_000_000));
             capturing = Checkpoint(window, document);

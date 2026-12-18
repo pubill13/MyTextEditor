@@ -122,10 +122,21 @@ internal static class TransformAuditVerification
             Check(document.Text == "!>가\n!>나", "Changed option did not apply to next run");
             Setup(window, document, Cases[6]); Click(window, Cases[6], true);
             document.Editor.ReplaceAll("newer input");
-            // The native OK-only message box exposes its sole confirmation button as IDCANCEL (2).
-            typeof(DocumentDisplayVerification).GetMethod("WithDialogResponse", BindingFlags.Static | BindingFlags.NonPublic)!
-                .Invoke(null, [window, 2, (Action)(() => Call(window, "ApplyTransform_Click", window, new RoutedEventArgs()))]);
+            DocumentDisplayVerification.WithDialogResponse(window, 1,
+                () => Call(window, "ApplyTransform_Click", window, new RoutedEventArgs()));
             Check(document.Text == "newer input", "Stale preview overwrote newer text");
+            var largeJoin = Cases[9] with { Input = string.Concat(Enumerable.Repeat(new string('x', 999) + "\n", 10_000)) };
+            Setup(window, document, largeJoin);
+            DocumentDisplayVerification.WithDialogResponse(window, 7, () => Click(window, largeJoin, false));
+            Check(document.Text == largeJoin.Input && !document.Editor.CanUndo, "Declining a long line changed the document");
+            Click(window, largeJoin, true);
+            var pending = Field<string>(window, "_pendingTransformedText");
+            DocumentDisplayVerification.WithDialogResponse(window, 7,
+                () => Call(window, "ApplyTransform_Click", window, new RoutedEventArgs()));
+            Check(document.Text == largeJoin.Input && !document.Editor.CanUndo &&
+                pending.Length == 10_000_000 && ReferenceEquals(pending, Field<string>(window, "_pendingTransformedText")),
+                "Declining a long line lost source, preview or undo state");
+            Console.WriteLine("PASS large single-line warning preserves source, Undo and preview on cancellation");
             VerifyMoveAndClose(window, document);
             Console.WriteLine("PASS invalid inputs, no-op, empty join and stale preview protection");
             return 0;
@@ -199,8 +210,13 @@ internal static class TransformAuditVerification
             try
             {
                 Func<string, TextTransformResult> measured = input => { var compute = Stopwatch.StartNew(); var result = scenario.Transform(input); computeMs = compute.Elapsed.TotalMilliseconds; return result; };
-                var task = (Task)Call(window, "RunTransformAsync", measured, scenario.Name, false)!;
-                Wait(window); task.GetAwaiter().GetResult(); Pump();
+                void Apply()
+                {
+                    var task = (Task)Call(window, "RunTransformAsync", measured, scenario.Name, false)!;
+                    Wait(window); task.GetAwaiter().GetResult(); Pump();
+                }
+                if (scenario.Name == "join") DocumentDisplayVerification.WithDialogResponse(window, 6, Apply);
+                else Apply();
                 maxGap = Math.Max(maxGap, watch.Elapsed.TotalMilliseconds - previous);
             }
             finally { timer.Stop(); watch.Stop(); }

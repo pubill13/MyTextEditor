@@ -7,7 +7,7 @@ namespace MyTextEditor.Macros;
 public sealed class MacroStore
 {
     private readonly string _path;
-    public MacroStore(string? path = null) => _path = path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyTextEditor", "macros.json");
+    public MacroStore(string? path = null) => _path = path ?? Path.Combine(Services.EditorData.Root, "macros.json");
     private sealed class Library
     {
         public int Version { get; set; } = 1;

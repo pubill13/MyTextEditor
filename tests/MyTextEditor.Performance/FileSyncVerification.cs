@@ -186,6 +186,31 @@ internal static class FileSyncVerification
             Require(document.ContentRevision == savedRevision && document.Editor.CanUndo,
                 "Own save must not cause reload and discard Undo");
 
+            Toggle(window, false);
+            const string external = "다른 프로그램에서 저장한 최신 파일입니다.";
+            File.WriteAllText(file, external, new UTF8Encoding(false));
+            document.Editor.ReplaceAll("저장 충돌 확인용 편집");
+            Task<bool> Save() => (Task<bool>)Call(window, "SaveDocumentAsync", document, false)!;
+            DocumentDisplayVerification.WithDialogResponse(window, 7, () =>
+            {
+                var save = Save();
+                WaitFor(save);
+                Require(!save.Result && File.ReadAllText(file) == external && document.IsModified,
+                    "Declining overwrite must preserve both versions even with monitoring disabled");
+            });
+            document.Editor.ReplaceAll("직접 저장한 내용");
+            DocumentDisplayVerification.WithDialogResponse(window, 6, () =>
+            {
+                var save = Save();
+                WaitFor(save);
+                Require(save.Result && File.ReadAllText(file) == document.Text && !document.IsModified,
+                    "Approving overwrite must save the buffer and clear dirty state");
+            });
+            Toggle(window, true);
+            Poll(window);
+            Require(document.Editor.CanUndo, "Approved overwrite must update the baseline and preserve Undo");
+            Console.WriteLine("PASS overwrite declined/approved while monitoring is off");
+
             File.WriteAllText(file, "비동기 진행 중 OFF", new UTF8Encoding(false));
             WaitFor((Task)Call(window, "PollFileChangesAsync")!);
             WaitFor(Task.Delay(550));

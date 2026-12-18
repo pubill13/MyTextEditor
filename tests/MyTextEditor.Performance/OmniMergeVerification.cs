@@ -12,7 +12,9 @@ using Application = System.Windows.Application;
 internal static class OmniMergeVerification
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string className, string title);
+    [DllImport("user32.dll")] private static extern IntPtr GetLastActivePopup(IntPtr owner);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int processId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int capacity);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
     public static int Run()
@@ -31,6 +33,7 @@ internal static class OmniMergeVerification
         window.Show();
         try
         {
+            Pump(() => Field<ScintillaEditorHost>(view, "_leftEditor") is not null);
             var left = Field<ScintillaEditorHost>(view, "_leftEditor");
             var right = Field<ScintillaEditorHost>(view, "_rightEditor");
             left.ReplaceAll("첫 줄\n왼쪽 😀");
@@ -45,12 +48,15 @@ internal static class OmniMergeVerification
             var other = window.OpenEmptyTab(false);
             Pump(() => Field<ScintillaEditorHost>(other, "_leftEditor") is not null);
             Field<ScintillaEditorHost>(other, "_leftEditor").ReplaceAll("독립 탭");
-            using (var answer = AnswerPrompt(2)) window.Close(); // IDCANCEL
-            Pump(() => window.IsVisible && window.ComparisonCount == 2);
+            using (var answer = AnswerPrompt(window, 2))
+            {
+                window.Close(); // IDCANCEL
+                Pump(() => !Field<bool>(window, "_closePromptRunning"));
+            }
             if (!window.IsVisible || window.ComparisonCount != 2 || left.GetText() != "첫 줄\n왼쪽 😀")
                 throw new Exception("Close cancellation lost tabs/text");
             var timer = Stopwatch.StartNew();
-            using (var answer = AnswerPrompt(7))
+            using (var answer = AnswerPrompt(window, 7))
             {
                 window.Close(); // IDNO, each modified tab
                 Pump(() => !window.IsVisible);
@@ -64,13 +70,18 @@ internal static class OmniMergeVerification
     }
 
     private sealed class PromptAnswer(DispatcherTimer timer) : IDisposable { public void Dispose() => timer.Stop(); }
-    private static IDisposable AnswerPrompt(int answer)
+    private static IDisposable AnswerPrompt(Window window, int answer)
     {
+        var owner = new System.Windows.Interop.WindowInteropHelper(window).Handle;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         timer.Tick += (_, _) =>
         {
-            var hwnd = FindWindow("#32770", "비교 탭 닫기");
-            if (hwnd != IntPtr.Zero) PostMessage(hwnd, 0x111, (IntPtr)answer, IntPtr.Zero);
+            var hwnd = GetLastActivePopup(owner);
+            if (hwnd == owner || hwnd == IntPtr.Zero) return;
+            GetWindowThreadProcessId(hwnd, out var id);
+            var title = new System.Text.StringBuilder(80);
+            if (id == Environment.ProcessId && GetWindowText(hwnd, title, title.Capacity) > 0 && title.ToString() == "비교 탭 닫기")
+                PostMessage(hwnd, 0x111, (IntPtr)answer, IntPtr.Zero);
         };
         timer.Start();
         return new PromptAnswer(timer);

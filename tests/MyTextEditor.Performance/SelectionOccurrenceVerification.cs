@@ -66,6 +66,11 @@ internal static class SelectionOccurrenceVerification
             Pump();
             Expect(text, 4, true);
             Expect(text, 8, false);
+            Console.WriteLine("PASS double-click selects whole words");
+            // Beginning a native drag inside selected text enters the OS drag/drop loop.
+            // Start the next gesture with a caret, as when making a fresh selection.
+            host.SelectUtf16Range(0, 0);
+            Pump();
             Thread.Sleep(System.Windows.Forms.SystemInformation.DoubleClickTime + 20);
             Drag(0, 3);
             Expect(text, 4, true);
@@ -77,6 +82,7 @@ internal static class SelectionOccurrenceVerification
                 Expect(text, text.LastIndexOf(term, StringComparison.Ordinal), true);
                 Expect(text, 4, false);
             }
+            Console.WriteLine("PASS drag matching, case, Unicode, punctuation and phrases");
             foreach (var (start, length) in new[] { (3, 1), (0, text.Length), (0, 0) })
             {
                 host.SelectUtf16Range(start, length);
@@ -87,6 +93,7 @@ internal static class SelectionOccurrenceVerification
             native.AppendText(" cat");
             Pump();
             Expect(text + " cat", text.Length + 1, true);
+            Console.WriteLine("PASS selection clearing and edit refresh");
             tabs.SelectedIndex = 1;
             Pump();
             other.LoadUtf8("dog dog"u8.ToArray());
@@ -101,6 +108,7 @@ internal static class SelectionOccurrenceVerification
             Pump();
             Expect(text, 4, true);
             Expect(text, 16, false);
+            Console.WriteLine("PASS independent selection highlights after switching tabs");
             string large = string.Concat(Enumerable.Repeat("x x 한글\n", 160_000));
             host.LoadUtf8(Encoding.UTF8.GetBytes(large));
             host.SelectUtf16Range(0, 0);

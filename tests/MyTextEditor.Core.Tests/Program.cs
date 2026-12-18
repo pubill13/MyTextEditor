@@ -23,6 +23,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("UTF-8/UTF-16/CP949 파일 보존", TestFileEncoding),
     ("표현 불가능 문자 저장 차단", TestEncodingLossPrevention),
     ("안전한 파일 교체와 임시 파일 정리", TestSafeFileReplacement),
+    ("외부 변경·삭제·새 파일 충돌 시 원본 보존", TestSaveConflict),
+    ("다른 프로그램이 기록 중인 로그 읽기와 검색", TestActiveLog),
     ("사이 내용만 남기기", TestKeepBetween),
     ("Unicode 글자 수 자르기", TestUnicodeCharacterRemoval),
     ("접두/접미 추가", TestPrefixAndSuffix),
@@ -291,7 +293,7 @@ static async Task TestSafeFileReplacement()
 
         Assert.Equal("새 내용\n두 번째 줄", await File.ReadAllTextAsync(path, new UTF8Encoding(false, true)));
         Assert.False(document.IsModified);
-        Assert.Equal(0, Directory.GetFiles(directory, ".document.txt.*.tmp").Length);
+        Assert.Equal(0, Directory.GetFiles(directory, "*.tmp").Length);
 
         document.Text = "저장되면 안 됨 😀";
         document.Encoding = Encoding.GetEncoding(949);
@@ -299,7 +301,7 @@ static async Task TestSafeFileReplacement()
         await Assert.ThrowsAsync<DocumentEncodingException>(() => service.SaveAsync(document));
         Assert.Equal("새 내용\n두 번째 줄", await File.ReadAllTextAsync(path, new UTF8Encoding(false, true)));
         Assert.True(document.IsModified);
-        Assert.Equal(0, Directory.GetFiles(directory, ".document.txt.*.tmp").Length);
+        Assert.Equal(0, Directory.GetFiles(directory, "*.tmp").Length);
 
         var newPath = Path.Combine(directory, "new-document.txt");
         var newDocument = new DocumentState { Text = "새 파일", IsModified = true };
@@ -307,12 +309,57 @@ static async Task TestSafeFileReplacement()
         Assert.Equal("새 파일", await File.ReadAllTextAsync(newPath, new UTF8Encoding(false, true)));
         Assert.Equal(Path.GetFullPath(newPath), newDocument.FilePath);
         Assert.False(newDocument.IsModified);
-        Assert.Equal(0, Directory.GetFiles(directory, ".new-document.txt.*.tmp").Length);
+        Assert.Equal(0, Directory.GetFiles(directory, "*.tmp").Length);
     }
     finally
     {
         Directory.Delete(directory, true);
     }
+}
+
+static async Task TestSaveConflict()
+{
+    var directory = Directory.CreateTempSubdirectory();
+    var path = Path.Combine(directory.FullName, new string('a', 225) + ".txt");
+    var service = new DocumentFileService();
+    var document = new DocumentState { FilePath = path, Text = "내 수정", IsModified = true };
+    try
+    {
+        var missing = FileSyncStamp.Read(path);
+        await File.WriteAllTextAsync(path, "외부");
+        await Assert.ThrowsAsync<IOException>(() => service.SaveAsync(document, expectedDestination: missing));
+        var old = FileSyncStamp.Read(path);
+        await File.AppendAllTextAsync(path, " 변경");
+        await Assert.ThrowsAsync<IOException>(() => service.SaveAsync(document, expectedDestination: old));
+        Assert.Equal("외부 변경", await File.ReadAllTextAsync(path));
+        File.Delete(path);
+        await Assert.ThrowsAsync<IOException>(() => service.SaveAsync(document, expectedDestination: old));
+        Assert.True(document.IsModified);
+        Assert.Equal(0, directory.GetFiles().Length);
+        await service.SaveAsync(document, expectedDestination: missing);
+        Assert.Equal("내 수정", await File.ReadAllTextAsync(path));
+        Assert.False(document.IsModified);
+    }
+    finally { directory.Delete(true); }
+}
+
+static async Task TestActiveLog()
+{
+    var directory = Directory.CreateTempSubdirectory();
+    var path = Path.Combine(directory.FullName, "active.log");
+    try
+    {
+        await using var writer = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        await writer.WriteAsync("기록 중"u8.ToArray());
+        await writer.FlushAsync();
+        var document = await new DocumentFileService().LoadAsync(path);
+        Assert.Equal("기록 중", document.Text);
+        var result = await new FolderTextSearchService().SearchAsync(directory.FullName,
+            new TextCondition(TextConditionKind.Contains, "기록"));
+        Assert.Equal(0, result.Failures.Count);
+        Assert.Equal("기록 중", result.Files.Single().Matches.Single().Text);
+    }
+    finally { directory.Delete(true); }
 }
 
 static Task TestKeepBetween()

@@ -3,6 +3,17 @@ using MyTextEditor.Core.Models;
 
 namespace MyTextEditor.Core;
 
+public readonly record struct FileSyncStamp(bool Exists, long Length, DateTime LastWriteUtc, DateTime CreationUtc)
+{
+    public static FileSyncStamp Read(string path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var info = new FileInfo(path);
+        info.Refresh();
+        return info.Exists ? new(true, info.Length, info.LastWriteTimeUtc, info.CreationTimeUtc) : default;
+    }
+}
+
 public sealed class DocumentFileService
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -21,7 +32,7 @@ public sealed class DocumentFileService
     private async Task<DocumentState> LoadDocumentAsync(string filePath, DocumentEncodingKind? encoding, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        var bytes = await File.ReadAllBytesAsync(filePath, cancellationToken).ConfigureAwait(false);
+        var bytes = await ReadEditorFileAsync(filePath, cancellationToken).ConfigureAwait(false);
         var detected = ResolveEncoding(bytes, encoding);
         var preambleLength = detected.PreambleLength;
         var text = detected.Encoding.GetString(bytes, preambleLength, bytes.Length - preambleLength);
@@ -105,7 +116,8 @@ public sealed class DocumentFileService
         return bytes;
     }
 
-    public async Task SaveAsync(DocumentState document, string? filePath = null, CancellationToken cancellationToken = default)
+    public async Task SaveAsync(DocumentState document, string? filePath = null, CancellationToken cancellationToken = default,
+        FileSyncStamp? expectedDestination = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         var destination = filePath ?? document.FilePath;
@@ -116,11 +128,7 @@ public sealed class DocumentFileService
         try
         {
             var normalizedText = NormalizeNewLines(document.Text, document.NewLine);
-            var body = encoding.GetBytes(normalizedText);
-            var preamble = document.HasByteOrderMark ? encoding.GetPreamble() : [];
-            content = new byte[preamble.Length + body.Length];
-            preamble.CopyTo(content, 0);
-            body.CopyTo(content, preamble.Length);
+            content = encoding.GetBytes(normalizedText);
         }
         catch (EncoderFallbackException exception)
         {
@@ -133,7 +141,7 @@ public sealed class DocumentFileService
             ?? throw new IOException("저장할 폴더를 확인할 수 없습니다.");
         var temporaryPath = Path.Combine(
             directory,
-            $".{Path.GetFileName(fullDestination)}.{Guid.NewGuid():N}.tmp");
+            $".{Guid.NewGuid():N}.tmp");
 
         try
         {
@@ -145,13 +153,18 @@ public sealed class DocumentFileService
                 bufferSize: 64 * 1024,
                 FileOptions.Asynchronous | FileOptions.WriteThrough))
             {
+                if (document.HasByteOrderMark)
+                    await stream.WriteAsync(encoding.GetPreamble(), cancellationToken).ConfigureAwait(false);
                 await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
                 stream.Flush(flushToDisk: true);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporaryPath, fullDestination, overwrite: true);
+            // Recheck after encoding and flushing. Large files may take long enough for another writer to finish.
+            if (expectedDestination is { } expected && FileSyncStamp.Read(fullDestination) != expected)
+                throw new IOException("저장 중 원본 파일이 변경되었습니다. 디스크의 내용을 확인한 후 다시 저장하세요.");
+            File.Move(temporaryPath, fullDestination, overwrite: expectedDestination?.Exists ?? true);
         }
         finally
         {
@@ -234,6 +247,9 @@ public sealed class DocumentFileService
         if (newLine is not ("\r\n" or "\n" or "\r"))
             throw new ArgumentException("지원하지 않는 줄바꿈 형식입니다.", nameof(newLine));
 
+        if (!text.AsSpan().ContainsAny('\r', '\n') ||
+            (newLine == "\n" && !text.Contains('\r')) || (newLine == "\r" && !text.Contains('\n')))
+            return text;
         var builder = new StringBuilder(text.Length);
         for (var index = 0; index < text.Length; index++)
         {

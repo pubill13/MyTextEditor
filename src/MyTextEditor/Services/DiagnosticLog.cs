@@ -6,7 +6,7 @@ namespace MyTextEditor.Services;
 internal static class DiagnosticLog
 {
     private static readonly object Gate = new();
-    private static readonly string DirectoryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyTextEditor", "Diagnostics");
+    private static readonly string DirectoryPath = Path.Combine(EditorData.Root, "Diagnostics");
     public static void Error(string stage, Exception error)
     {
         // Messages can include user text or paths. Log only type and frames.

@@ -124,14 +124,13 @@ internal static class DocumentDetachVerification
             editor.ReplaceAll("new window edit");
             Check(document.IsModified, "Detached editor events not routed");
             editor.Undo(); Check(document.Text == "미저장 문서 😀", "Editing detached window lost Undo");
-            var answerDialog = typeof(DocumentDisplayVerification).GetMethod("WithDialogResponse", BindingFlags.Static | BindingFlags.NonPublic)!;
-            answerDialog.Invoke(null, new object[] { target, 2, (Action)(() => { target.Close(); Pump(); }) });
+            DocumentDisplayVerification.WithDialogResponse(target, 2, () => { target.Close(); Pump(); });
             Check(target.IsVisible && document.Text == "미저장 문서 😀", "Cancel shutdown lost document");
             target.WindowState = WindowState.Minimized; Pump();
             target.WindowState = WindowState.Normal; Pump();
             Check(document.Editor == editor && editor.CanUndo, "Minimize/restore lost native editor");
             VerifyLargeTransfers(target, document);
-            answerDialog.Invoke(null, new object[] { target, 7, (Action)(() => { target.Close(); Pump(); }) });
+            DocumentDisplayVerification.WithDialogResponse(target, 7, () => { target.Close(); Pump(); });
             Check(!target.IsVisible, "Discard shutdown failed");
             Console.WriteLine("PASS detach: same editor, unsaved text, BOM/encoding dirty, wrap, selection, Undo/Redo, independent theme and source close");
             return 0;

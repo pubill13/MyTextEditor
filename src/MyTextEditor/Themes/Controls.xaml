@@ -41,9 +41,19 @@
         </Setter>
     </Style>
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Style.Triggers>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Padding" Value="8,6" />
@@ -66,7 +76,7 @@
                     <StackPanel Orientation="Horizontal">
                         <Border x:Name="Box" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,6,0" Background="{DynamicResource SurfaceBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="3">
-                            <Path x:Name="Check" Width="10" Height="8" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Stroke="White" StrokeThickness="2" Data="M 1 4 L 4 7 L 9 1" />
+                            <Path x:Name="Check" Width="10" Height="8" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="2" Data="M 1 4 L 4 7 L 9 1" />
                         </Border>
                         <ContentPresenter VerticalAlignment="Center" />
                     </StackPanel>

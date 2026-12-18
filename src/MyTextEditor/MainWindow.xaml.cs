@@ -320,7 +320,29 @@ public partial class MainWindow : Window
                 path = dialog.FileName;
             }
 
-            if (document.HasDecodingReplacements && string.Equals(path, document.FilePath, StringComparison.OrdinalIgnoreCase))
+            FileSyncStamp expected;
+            try { expected = await ReadFileSyncStampAsync(path); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                StatusMessage.Text = $"저장할 파일의 상태를 확인하지 못했습니다. {exception.Message}";
+                return false;
+            }
+            var sameFile = string.Equals(path, document.FilePath, StringComparison.OrdinalIgnoreCase);
+            if (sameFile && (_fileSyncStates.TryGetValue(document, out var tracked)
+                ? tracked.Stamp != expected : document.RecoveryModified && expected.Exists))
+            {
+                var reason = !expected.Exists ? "원본 파일이 이동되거나 삭제되었습니다."
+                    : document.RecoveryModified ? "복구한 문서와 디스크의 내용이 다를 수 있습니다."
+                    : "파일을 연 뒤 다른 프로그램이나 창에서 원본을 변경했습니다.";
+                var action = expected.Exists ? "디스크의 파일을 덮어쓸까요?" : "원래 위치에 파일을 다시 만들까요?";
+                if (MessageBox.Show(this, $"‘{document.DisplayName}’\n{reason}\n\n현재 편집 내용으로 {action}\n두 내용을 모두 보관하려면 ‘아니요’를 누른 뒤 다른 이름으로 저장하세요.",
+                    "저장 전 원본 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    StatusMessage.Text = "저장을 취소했습니다. 다른 이름으로 저장하려면 Ctrl+Shift+S를 누르세요.";
+                    return false;
+                }
+            }
+            if (document.HasDecodingReplacements && sameFile)
             {
                 var answer = MessageBox.Show(this, "파일을 열 때 읽을 수 없는 문자를 �로 표시했습니다.\n\n저장하면 원본 바이트를 잃을 수 있습니다. 원본 파일에 덮어쓸까요?", "문자 인코딩", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
                 if (answer != MessageBoxResult.Yes) return false;
@@ -330,7 +352,7 @@ public partial class MainWindow : Window
             var state = ToCoreDocument(document);
             try
             {
-                await _fileService.SaveAsync(state, path);
+                await Task.Run(() => _fileService.SaveAsync(state, path, expectedDestination: expected));
             }
             catch (DocumentEncodingException exception)
             {
@@ -340,9 +362,9 @@ public partial class MainWindow : Window
                 state.HasByteOrderMark = false;
                 try
                 {
-                    await _fileService.SaveAsync(state, path);
+                    await Task.Run(() => _fileService.SaveAsync(state, path, expectedDestination: expected));
                 }
-                catch (Exception retryException) when (retryException is IOException or UnauthorizedAccessException)
+                catch (Exception retryException) when (retryException is IOException or UnauthorizedAccessException or DocumentEncodingException)
                 {
                     MessageBox.Show(this, $"UTF-8로도 파일을 저장할 수 없습니다.\n\n{retryException.Message}", "저장", MessageBoxButton.OK, MessageBoxImage.Error);
                     return false;
@@ -843,21 +865,32 @@ public partial class MainWindow : Window
 
     private void UpdateConditionSummary()
     {
-        var valid = SimpleDescriptions().Length > 0;
-        ConditionSummaryText.Text = UseConditionSearchCheck.IsChecked == true
-            ? !valid ? string.Empty : $"{string.Join(", ", SimpleDescriptions())}인 줄을 찾습니다."
-            : string.IsNullOrEmpty(LiteralFindBox.Text) ? string.Empty : $"'{LiteralFindBox.Text}'을(를) 찾습니다.";
+        var useConditions = UseConditionSearchCheck.IsChecked == true;
+        var terms = useConditions ? SimpleDescriptions() : Array.Empty<string>();
+        var hasLiteral = !string.IsNullOrEmpty(LiteralFindBox.Text);
+        var canSearch = useConditions ? terms.Length > 0 : hasLiteral;
+        ConditionSummaryText.Text = !canSearch ? string.Empty : useConditions
+            ? $"{string.Join(", ", terms)}인 줄을 찾습니다."
+            : $"'{LiteralFindBox.Text}'을(를) 찾습니다.";
         ConditionSummaryBorder.Visibility = string.IsNullOrEmpty(ConditionSummaryText.Text) ? Visibility.Collapsed : Visibility.Visible;
-        ConditionInputsPanel.Visibility = UseConditionSearchCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        LiteralFindBox.IsEnabled = UseConditionSearchCheck.IsChecked != true;
-        LiteralFindBox.ToolTip = LiteralFindBox.IsEnabled ? "단어 또는 문장을 입력하고 Enter로 다음 위치를 찾습니다." : "포함·제외 조건 사용 중입니다. 아래 조건으로 검색합니다.";
-        SearchButton.IsEnabled = LiteralFindBox.IsEnabled && !string.IsNullOrEmpty(LiteralFindBox.Text);
-        var canSearch = UseConditionSearchCheck.IsChecked == true ? valid : !string.IsNullOrEmpty(LiteralFindBox.Text);
+        ConditionInputsPanel.Visibility = useConditions ? Visibility.Visible : Visibility.Collapsed;
+        LiteralFindBox.IsEnabled = !useConditions;
+        LiteralFindBox.ToolTip = useConditions ? "포함·제외 조건 사용 중입니다. 아래 조건으로 검색합니다."
+            : System.Windows.Automation.AutomationProperties.GetHelpText(LiteralFindBox);
+        FindKeyHint.Visibility = useConditions ? Visibility.Collapsed : Visibility.Visible;
+        ClearLiteralFindButton.Visibility = !useConditions && hasLiteral ? Visibility.Visible : Visibility.Collapsed;
+        SearchButton.IsEnabled = !useConditions && hasLiteral;
         var inFolder = FolderSearchCheck.IsChecked == true;
-        SearchOpenButton.IsEnabled = canSearch;
-        SearchAllButton.IsEnabled = canSearch && _folderSearchCancellation is null && (!inFolder || !string.IsNullOrWhiteSpace(SearchFolderPathBox.Text));
+        SearchOpenButton.IsEnabled = canSearch && _folderSearchCancellation is null;
+        SearchAllButton.IsEnabled = SearchOpenButton.IsEnabled && (!inFolder || !string.IsNullOrWhiteSpace(SearchFolderPathBox.Text));
         SearchAllButton.Content = inFolder ? "폴더 모두 찾기" : "모두 찾기";
         SearchAllButton.ToolTip = inFolder ? "선택한 폴더에서 결과를 모아 표시" : "현재 문서의 결과를 아래에 모아 표시";
+    }
+
+    private void ContextLines_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var count = SelectedNumber((ComboBox)sender);
+        SearchResultOptionsExpander.Header = count > 0 ? $"결과 표시 · 앞뒤 {count}줄" : "결과 표시";
     }
 
     private string[] SimpleDescriptions()
@@ -886,6 +919,7 @@ public partial class MainWindow : Window
             var content = new StackPanel { Orientation = Orientation.Horizontal };
             content.Children.Add(new TextBlock { Text = term, VerticalAlignment = VerticalAlignment.Center });
             var remove = new Button { Content = "×", ToolTip = $"'{term}' 조건 삭제", MinWidth = 24, MinHeight = 24, Padding = new Thickness(3, 0, 3, 0), Margin = new Thickness(5, 0, 0, 0) };
+            System.Windows.Automation.AutomationProperties.SetName(remove, $"'{term}' 조건 삭제");
             remove.Click += (_, _) =>
             {
                 var terms = ParseTerms(source.Text).ToList();
@@ -914,15 +948,15 @@ public partial class MainWindow : Window
         return new ConditionGroup(ConditionOperator.All, children);
     }
 
-    private SearchInputState CaptureSearchState(SearchOptions? options = null)
+    private SavedSearch CaptureSearch(SearchOptions options)
     {
-        options ??= new SearchOptions(MatchCaseCheck.IsChecked == true, WholeWordCheck.IsChecked == true, SelectedNumber(ContextLinesCombo));
+        // A background search can finish after the user has already typed the next query.
         var state = SearchInputState.CreateSimple(
             ParseTerms(SimpleAllBox.Text), ParseTerms(SimpleAnyBox.Text), ParseTerms(SimpleExcludeBox.Text),
             new SavedSearchOptions { MatchCase = options.MatchCase, WholeWord = options.WholeWord, ContextLines = options.ContextLines });
         state.LiteralText = LiteralFindBox.Text;
         state.UseConditions = UseConditionSearchCheck.IsChecked == true;
-        return state;
+        return new SavedSearch { Search = state, Summary = ActiveSearchSummary(), ExecutedAt = DateTimeOffset.Now };
     }
 
     private void RestoreSearchState(SearchInputState state)
@@ -938,12 +972,9 @@ public partial class MainWindow : Window
         RenderSimpleTags(); UpdateConditionSummary();
     }
 
-    private void RecordRecentSearch(string summary, SearchOptions options)
+    private void RecordRecentSearch(SavedSearch search)
     {
-        SavedSearchHistory.AddOrMoveToFront(_settings.RecentSearches, new SavedSearch
-        {
-            Search = CaptureSearchState(options), Summary = summary, ExecutedAt = DateTimeOffset.Now
-        });
+        SavedSearchHistory.AddOrMoveToFront(_settings.RecentSearches, search);
         MarkSettingsDirty();
     }
 
@@ -982,7 +1013,8 @@ public partial class MainWindow : Window
         try
         {
             var condition = ActiveSearchCondition();
-            var options = new SearchOptions(MatchCaseCheck.IsChecked == true, WholeWordCheck.IsChecked == true, SelectedNumber(ContextLinesCombo));
+            var options = CurrentSearchOptions();
+            var search = CaptureSearch(options);
             var document = CurrentDocument;
             var revision = document.ContentRevision;
             var key = (document, revision);
@@ -991,7 +1023,6 @@ public partial class MainWindow : Window
                 snapshot = new SearchSnapshot(document, revision, document.Text, document.NewLine);
                 _searchSnapshots.Add(key, snapshot);
             }
-            var summary = ActiveSearchSummary();
             UpdateConditionSummary();
             var results = snapshot.Text.Length < 1_000_000
                 ? _searchEngine.SearchRanges(snapshot.Text, condition, options, cancellation.Token)
@@ -1016,13 +1047,11 @@ public partial class MainWindow : Window
             var preparedRows = snapshot.Text.Length < 1_000_000 ? PrepareRows() : await Task.Run(PrepareRows, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_windowClosed || _closingInProgress) return;
-            RecordRecentSearch(summary, options);
-            var shortSummary = summary.Length > 28 ? summary[..28] + "…" : summary;
             var session = new SearchResultSession
             {
-                Title = $"{shortSummary} · {results.Count:N0}",
-                ToolTip = $"{document.DisplayName}\n{summary}\n{DateTime.Now:yyyy-MM-dd HH:mm:ss}",
-                ConditionSummary = summary,
+                Title = $"{ShortSearchSummary(search.Summary)} · {results.Count:N0}",
+                ToolTip = $"{document.DisplayName}\n{search.Summary}\n{search.ExecutedAt:yyyy-MM-dd HH:mm:ss}",
+                ConditionSummary = search.Summary,
                 Snapshot = snapshot,
                 MatchedLineNumbers = results.Select(result => result.LineNumber).ToArray()
             };
@@ -1037,6 +1066,7 @@ public partial class MainWindow : Window
                     if (_closingInProgress) return;
                 }
             }
+            RecordRecentSearch(search);
             snapshot.ReferenceCount++;
             SearchSessions.Add(session);
             SearchResultTabs.SelectedItem = session;
@@ -1379,9 +1409,29 @@ public partial class MainWindow : Window
         _ = RunTransformAsync(text => _transformService.Replace(text, from, to, false, newLine), "일괄 치환", preview);
     }
 
+    private bool ConfirmLongLineTransform(string text)
+    {
+        // Laying out one very long native line blocks input even if the transform ran in the background.
+        if (text.Length < 10_000_000 || text.AsSpan().IndexOfAny('\r', '\n') >= 0) return true;
+        var document = CurrentDocument;
+        if (document is null) return false;
+        var revision = document.ContentRevision;
+        if (MessageBox.Show(this,
+            $"결과가 한 줄에 약 {text.Length:N0}자입니다. 화면에 표시하는 동안 수 초에서 수십 초간 입력이 멈출 수 있습니다.\n\n현재 문서에 적용할까요?",
+            "매우 긴 한 줄로 변경", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            StatusMessage.Text = "텍스트 정리를 취소했습니다. 원문은 그대로 유지됩니다.";
+            return false;
+        }
+        // A modal dialog pumps the dispatcher, including file reloads and tab changes.
+        if (!_closingInProgress && CurrentDocument == document && document.ContentRevision == revision) return true;
+        StatusMessage.Text = "문서가 변경되어 정리 결과를 적용하지 않았습니다.";
+        return false;
+    }
+
     private void ApplyTransformDirect(TextTransformResult result, string title)
     {
-        if (CurrentDocument is null) return;
+        if (CurrentDocument is null || !ConfirmLongLineTransform(result.Text)) return;
         ClearTransformPreview();
         CurrentEditor?.ReplaceAll(result.Text);
         StatusMessage.Text = result.Summary.ChangedLines > 0
@@ -1408,10 +1458,12 @@ public partial class MainWindow : Window
     private void ApplyTransform_Click(object sender, RoutedEventArgs e)
     {
         if (!TryValidateResultSource() || CurrentDocument is null || _pendingTransformedText is null) return;
+        var pending = _pendingTransformedText;
+        if (!ConfirmLongLineTransform(pending) || !ReferenceEquals(pending, _pendingTransformedText)) return;
         var editor = CurrentEditor;
         _resultDocument = null;
         if (editor is not null)
-            editor.ReplaceAll(_pendingTransformedText);
+            editor.ReplaceAll(pending);
         _pendingTransformedText = null;
         ApplyTransformButton.Visibility = Visibility.Visible;
         ApplyTransformButton.IsEnabled = false;

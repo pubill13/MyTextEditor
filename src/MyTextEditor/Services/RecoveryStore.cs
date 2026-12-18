@@ -25,7 +25,7 @@ public sealed class RecoveryStore : IDisposable, IAsyncDisposable
 
     public RecoveryStore(string? root = null)
     {
-        _root = Path.GetFullPath(root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyTextEditor", "Recovery"));
+        _root = Path.GetFullPath(root ?? Path.Combine(EditorData.Root, "Recovery"));
         Directory.CreateDirectory(_root);
         var id = Guid.NewGuid().ToString("N");
         // Acquire the lock before making the directory discoverable by another process.
