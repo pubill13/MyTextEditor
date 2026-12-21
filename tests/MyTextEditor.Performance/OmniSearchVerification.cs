@@ -197,13 +197,7 @@ internal static class OmniSearchVerification
                 document.Editor.SelectedText == "AAA" && document.Text == original && !document.IsModified,
                 "Find Enter must advance, wrap and keep the query focused without changing the document");
         }
-        keybd_event(0x10, 0, 0, UIntPtr.Zero);
-        try { PressEnter(); }
-        finally
-        {
-            keybd_event(0x10, 0, 2, UIntPtr.Zero);
-            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-        }
+        TestKeyboard.Press(System.Windows.Input.Key.Enter, System.Windows.Input.Key.LeftShift);
         Require(input.IsKeyboardFocused && document.Editor.CurrentLine == 2 && document.Editor.SelectedText == "AAA" &&
             Field<TextBlock>(window, "StatusMessage").Text.Contains("문서 끝") && !document.IsModified,
             "Shift+Enter must wrap backwards while preserving focus and content");
@@ -212,19 +206,10 @@ internal static class OmniSearchVerification
         Require(document.IsModified && document.Text != original, "Editor Enter must still edit after returning focus");
         document.Editor.Undo();
         document.Editor.SelectUtf16Range(0, 0);
-        Console.WriteLine("PASS physical Enter advances and wraps without editing, then edits normally with editor focus");
+        Console.WriteLine("PASS Enter key input advances and wraps without editing, then edits normally with editor focus");
     }
 
-    private static void PressEnter()
-    {
-        keybd_event(0x0D, 0, 0, UIntPtr.Zero);
-        try { Thread.Sleep(30); Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle); }
-        finally
-        {
-            keybd_event(0x0D, 0, 2, UIntPtr.Zero);
-            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-        }
-    }
+    private static void PressEnter() => TestKeyboard.Press(System.Windows.Input.Key.Enter);
 
     private static void VerifyNoResults(MainWindow window, string folder)
     {
@@ -281,8 +266,6 @@ internal static class OmniSearchVerification
         Require(capture.Result == handle, "Zero-result popup missing or owned by the wrong window");
     }
 
-    [DllImport("user32.dll")]
-    private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
     [DllImport("user32.dll")]
     private static extern bool EnumThreadWindows(uint threadId, EnumWindowsCallback callback, IntPtr parameter);

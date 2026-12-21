@@ -326,25 +326,8 @@ internal static class SearchActionsVerification
         throw new InvalidOperationException("Ctrl+C keyboard gesture did not copy selected results");
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
-
-    private static void SendCopyKeys()
-    {
-        try
-        {
-            keybd_event(0x11, 0, 0, UIntPtr.Zero);
-            Thread.Sleep(30); Pump();
-            keybd_event(0x43, 0, 0, UIntPtr.Zero);
-            Thread.Sleep(30); Pump();
-        }
-        finally
-        {
-            keybd_event(0x43, 0, 2, UIntPtr.Zero);
-            keybd_event(0x11, 0, 2, UIntPtr.Zero);
-            Thread.Sleep(30); Pump();
-        }
-    }
+    private static void SendCopyKeys() =>
+        TestKeyboard.Press(System.Windows.Input.Key.C, System.Windows.Input.Key.LeftCtrl);
 
     private static void VerifyMacro()
     {

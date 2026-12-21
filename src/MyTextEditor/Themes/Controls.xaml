@@ -269,7 +269,7 @@
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock x:Name="Check" Text="✓" Width="18" Visibility="Collapsed" Foreground="{TemplateBinding Foreground}"/>
                                 <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="18,0,0,0" Foreground="{TemplateBinding Foreground}"/>
+                                <TextBlock x:Name="Gesture" Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="18,0,0,0" Foreground="{TemplateBinding Foreground}"/>
                                 <TextBlock x:Name="Arrow" Grid.Column="3" Text="›" Margin="10,0,0,0" Visibility="Collapsed" Foreground="{TemplateBinding Foreground}"/>
                             </Grid>
                         </Border>
@@ -281,6 +281,7 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="HasItems" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible"/></Trigger>
+                        <Trigger Property="InputGestureText" Value=""><Setter TargetName="Gesture" Property="Visibility" Value="Collapsed"/></Trigger>
                         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/></Trigger>
                         <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuBorder" Property="Background" Value="{DynamicResource SelectionBrush}"/></Trigger>
                         <Trigger Property="IsSubmenuOpen" Value="True"><Setter TargetName="MenuBorder" Property="Background" Value="{DynamicResource SelectionBrush}"/></Trigger>

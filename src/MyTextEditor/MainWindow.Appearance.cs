@@ -14,14 +14,24 @@ public partial class MainWindow
         _syncingFontSize = true;
         try
         {
-            foreach (var combo in new[] { FontSizeCombo, OverflowFontSizeCombo })
-            {
-                var value = _settings.EditorFontSize.ToString("0");
-                combo.SelectedItem = combo.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.Content?.ToString() == value);
-                combo.Text = value;
-            }
+            var value = _settings.EditorFontSize.ToString("0");
+            FontSizeLabel.Text = value;
+            FontSizeCombo.SelectedItem = FontSizeCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(item => item.Content?.ToString() == value);
+            FontSizeCombo.Text = value;
         }
         finally { _syncingFontSize = false; }
+    }
+
+    private void OpenFontOptions_Click(object sender, RoutedEventArgs e) => FontOptionsPopup.IsOpen = true;
+
+    private void FontOptions_Opened(object sender, EventArgs e) => FontFamilyCombo.Focus();
+
+    private void FontOptions_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || FontFamilyCombo.IsDropDownOpen || FontSizeCombo.IsDropDownOpen) return;
+        FontOptionsPopup.IsOpen = false;
+        FontOptionsButton.Focus();
+        e.Handled = true;
     }
 
     private void FontSize_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -39,7 +49,7 @@ public partial class MainWindow
     private void CommitFontSize(System.Windows.Controls.ComboBox combo)
     {
         if (int.TryParse(combo.Text, out int size) && size is >= 6 and <= 72)
-            ApplyEditorFontSize(size, OverflowFontSizeCombo);
+            ApplyEditorFontSize(size);
         else
         {
             SyncFontSizeInputs();

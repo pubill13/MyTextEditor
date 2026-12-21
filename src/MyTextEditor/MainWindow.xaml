@@ -38,34 +38,75 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="CompactToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Height" Value="26"/><Setter Property="Padding" Value="9,2"/><Setter Property="Margin" Value="2"/>
-        </Style>
-        <Style x:Key="PanelToggleStyle" TargetType="ToggleButton">
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="Margin" Value="3"/>
-            <Setter Property="MinHeight" Value="28"/>
+        <Style x:Key="ToolbarAction" TargetType="ButtonBase" BasedOn="{StaticResource BaseControlStyle}">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="MinWidth" Value="28"/>
+            <Setter Property="Padding" Value="6,1"/>
+            <Setter Property="Margin" Value="1,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Template"><Setter.Value>
-                <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="ToggleBorder" CornerRadius="4" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="ToggleBorder" Property="Background" Value="{DynamicResource SelectionBrush}"/><Setter TargetName="ToggleBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ToggleBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ToggleBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter TargetName="ToggleBorder" Property="BorderThickness" Value="2"/></Trigger>
-                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value></Setter>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ButtonBase">
+                        <Border x:Name="Frame" Padding="{TemplateBinding Padding}" CornerRadius="4"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Background="{TemplateBinding Background}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.42"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
-        <Style x:Key="CompactToolbarToggle" TargetType="ToggleButton" BasedOn="{StaticResource PanelToggleStyle}">
-            <Setter Property="Height" Value="26"/><Setter Property="MinHeight" Value="26"/><Setter Property="Padding" Value="9,2"/><Setter Property="Margin" Value="2"/>
+        <Style x:Key="ToolbarGlyph" TargetType="Path">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="StrokeThickness" Value="1.4"/>
+            <Setter Property="Stroke" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="StrokeStartLineCap" Value="Round"/>
+            <Setter Property="StrokeEndLineCap" Value="Round"/>
+            <Setter Property="StrokeLineJoin" Value="Round"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="ToolbarIconButton" TargetType="Button" BasedOn="{StaticResource ToolbarAction}">
+            <Setter Property="Padding" Value="4,1"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Path Style="{StaticResource ToolbarGlyph}" Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ToolbarToggle" TargetType="ToggleButton" BasedOn="{StaticResource ToolbarAction}">
+            <Setter Property="Padding" Value="4,1"/>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ToolbarDivider" TargetType="Border">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Margin" Value="5,0"/>
+            <Setter Property="Background" Value="{DynamicResource BorderBrush}"/>
         </Style>
         <Style x:Key="CompactDocumentTab" TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
             <Setter Property="Height" Value="28"/><Setter Property="Padding" Value="8,1"/>
@@ -93,108 +134,145 @@
         </DataTemplate>
     </Window.Resources>
     <DockPanel Background="{DynamicResource WindowBrush}">
-        <Menu DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
-            <MenuItem Header="파일(_F)">
-                <MenuItem Header="새 문서(_N)" InputGestureText="Ctrl+N" Click="New_Click" />
-                <MenuItem Header="열기(_O)…" InputGestureText="Ctrl+O" Click="Open_Click" />
-                <Separator />
-                <MenuItem Header="저장(_S)" InputGestureText="Ctrl+S" Click="Save_Click" />
-                <MenuItem Header="다른 이름으로 저장(_A)…" InputGestureText="Ctrl+Shift+S" Click="SaveAs_Click" />
-                <MenuItem Header="디스크에서 다시 불러오기" Click="ReloadExternalFile_Click" />
-                <Separator />
-                <MenuItem x:Name="EncodingFileMenu" Header="인코딩" SubmenuOpened="EncodingMenu_Opened">
-                    <MenuItem Header="인코딩 선택" IsEnabled="False"/>
-                </MenuItem>
-                <MenuItem x:Name="RecentFilesMenu" Header="최근 파일" />
-                <Separator />
-                <MenuItem Header="현재 탭 닫기(_W)" InputGestureText="Ctrl+W" Click="CloseTab_Click" />
-                <MenuItem Header="모든 탭 닫기" InputGestureText="Ctrl+Shift+W" Click="CloseAllTabs_Click" />
-                <MenuItem Header="끝내기(_X)" Click="Exit_Click" />
-            </MenuItem>
-            <MenuItem Header="편집(_E)">
-                <MenuItem x:Name="UndoMenuItem" Header="실행 취소" InputGestureText="Ctrl+Z" Click="Undo_Click" />
-                <MenuItem Header="다시 실행" InputGestureText="Ctrl+Y" Click="Redo_Click" />
-                <Separator />
-                <MenuItem Header="모두 선택" InputGestureText="Ctrl+A" Click="SelectAll_Click" />
-                <Separator />
-                <MenuItem Header="찾기" InputGestureText="Ctrl+F" Click="Find_Click" />
-                <MenuItem Header="바꾸기" InputGestureText="Ctrl+H" Click="Replace_Click" />
-                <MenuItem Header="다음 검색 결과" InputGestureText="F3" Click="FindNext_Click" />
-                <MenuItem Header="이전 검색 결과" InputGestureText="Shift+F3" Click="FindPrevious_Click" />
-                <MenuItem Header="줄 번호로 이동…" InputGestureText="Ctrl+G" Click="GoToLine_Click" />
-            </MenuItem>
-            <MenuItem Header="보기(_V)">
-                <MenuItem x:Name="ToolsMenuItem" Header="도구 패널" IsCheckable="True" IsChecked="True" Click="ToggleTools_Click" />
-                <MenuItem x:Name="ResultsMenuItem" Header="결과 패널" IsCheckable="True" IsChecked="False" Click="ToggleResults_Click" />
-                <MenuItem x:Name="SplitDocumentsMenuItem" Header="문서 좌우 분할" IsCheckable="True" Click="ToggleDocumentSplit_Click" />
-                <MenuItem x:Name="WordWrapMenuItem" Header="자동 줄바꿈" IsCheckable="True" Click="WordWrap_Click" ToolTip="표시만 줄바꿈하며 파일 내용은 바꾸지 않습니다." />
-                <Separator />
-                <MenuItem x:Name="ThemeMenu" Header="색상 테마" />
-                <MenuItem Header="글자 확대" InputGestureText="Ctrl++" Click="ZoomIn_Click" />
-                <MenuItem Header="글자 축소" InputGestureText="Ctrl+-" Click="ZoomOut_Click" />
-                <MenuItem Header="글자 크기 초기화 (15pt)" InputGestureText="Ctrl+0" Click="ZoomReset_Click" />
-            </MenuItem>
-            <MenuItem Header="도움말(_H)" Click="Help_Click" />
-        </Menu>
-
-        <StatusBar DockPanel.Dock="Bottom" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
-            <StatusBarItem><TextBlock x:Name="StatusMessage" Text="준비" /></StatusBarItem>
-            <Separator />
-            <StatusBarItem HorizontalAlignment="Right"><TextBlock x:Name="CaretStatus" Text="줄 1, 열 1" /></StatusBarItem>
-            <Separator />
-            <StatusBarItem><TextBlock x:Name="LineCountStatus" Text="1줄" /></StatusBarItem>
-            <Separator />
-            <StatusBarItem><Button Padding="4,0" Margin="0" ToolTip="저장 인코딩 변경 / 다른 인코딩으로 다시 열기" Click="EncodingStatus_Click"><TextBlock x:Name="EncodingStatus" Text="UTF-8"/></Button></StatusBarItem>
-            <Separator />
-            <StatusBarItem><TextBlock x:Name="NewLineStatus" Text="CRLF" /></StatusBarItem>
-        </StatusBar>
-
-        <Border DockPanel.Dock="Top" Padding="8,1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
-            <Grid x:Name="MainToolbarGrid">
-                <Grid.Resources><Style TargetType="Button" BasedOn="{StaticResource CompactToolbarButton}"/></Grid.Resources><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <StackPanel x:Name="PrimaryToolbarPanel" Grid.Column="0" Orientation="Horizontal">
-                    <Button Style="{StaticResource CompactToolbarButton}" Content="새 문서" ToolTip="새 문서 (Ctrl+N)" Click="New_Click" />
-                    <Button Style="{StaticResource CompactToolbarButton}" Content="열기" ToolTip="파일 열기 (Ctrl+O)" Click="Open_Click" />
-                    <Button Style="{StaticResource CompactToolbarButton}" Content="저장" ToolTip="저장 (Ctrl+S)" Click="Save_Click" />
-                    <Border x:Name="FileToolbarSeparator" Width="1" Margin="10,3" Background="{DynamicResource BorderBrush}" />
-                    <ToggleButton x:Name="ToolsToggleButton" Content="검색·정리" Style="{StaticResource CompactToolbarToggle}" IsChecked="True" ToolTip="검색·정리 패널 표시/숨기기 (검색 Ctrl+F, 치환 Ctrl+H)" Click="ToggleToolsButton_Click"/>
-                    <Border x:Name="ToolsToolbarSeparator" Width="1" Margin="8,3" Background="{DynamicResource BorderBrush}" />
-                    <TextBlock x:Name="ExtraToolsLabel" Text="부가 기능" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="{DynamicResource MutedBrush}"/>
-                    <ToggleButton x:Name="SyncFilesMenuItem" Content="파일 변경 모니터링" Style="{StaticResource CompactToolbarToggle}" ToolTip="파일 변경 모니터링 · 저장하지 않은 수정은 보호합니다." Click="SyncFiles_Click"/>
-                    <ToggleButton x:Name="DiffToggleButton" Content="비교/병합" Style="{StaticResource CompactToolbarToggle}" ToolTip="비교/병합 창 표시·숨기기 (작업 유지)" Click="ToggleDiff_Click"/>
-                    <ToggleButton x:Name="MacroToggleButton" Content="매크로" Style="{StaticResource CompactToolbarToggle}" ToolTip="매크로 창 표시·숨기기 (작업 유지)" Click="ToggleMacro_Click"/>
-                    <Border x:Name="UndoToolbarSeparator" Width="1" Margin="8,3" Background="{DynamicResource BorderBrush}" />
-                    <Button x:Name="UndoButton" Style="{StaticResource CompactToolbarButton}" Content="실행 취소" ToolTip="실행 취소 (Ctrl+Z)" Click="Undo_Click" />
-                    <Button Style="{StaticResource CompactToolbarButton}" Content="↷" ToolTip="다시 실행 (Ctrl+Y)" Click="Redo_Click" />
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1" Padding="4,0,6,0">
+            <Grid x:Name="MainToolbarGrid" Height="34" UseLayoutRounding="True" SnapsToDevicePixels="True">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Menu x:Name="MainMenu" Grid.Column="0" VerticalAlignment="Center" Background="Transparent">
+                    <Menu.ItemContainerStyle>
+                        <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                            <Setter Property="Padding" Value="5,5"/>
+                        </Style>
+                    </Menu.ItemContainerStyle>
+                    <MenuItem Header="파일(_F)">
+                        <MenuItem Header="새 문서(_N)" InputGestureText="Ctrl+N" Click="New_Click" />
+                        <MenuItem Header="열기(_O)…" InputGestureText="Ctrl+O" Click="Open_Click" />
+                        <Separator />
+                        <MenuItem Header="저장(_S)" InputGestureText="Ctrl+S" Click="Save_Click" />
+                        <MenuItem Header="다른 이름으로 저장(_A)…" InputGestureText="Ctrl+Shift+S" Click="SaveAs_Click" />
+                        <MenuItem Header="디스크에서 다시 불러오기" Click="ReloadExternalFile_Click" />
+                        <MenuItem x:Name="MonitorFileMenuItem" Header="파일 변경 모니터링" IsCheckable="True" Click="SyncFiles_Click"/>
+                        <Separator />
+                        <MenuItem x:Name="EncodingFileMenu" Header="인코딩" SubmenuOpened="EncodingMenu_Opened">
+                            <MenuItem Header="인코딩 선택" IsEnabled="False"/>
+                        </MenuItem>
+                        <MenuItem x:Name="RecentFilesMenu" Header="최근 파일" />
+                        <Separator />
+                        <MenuItem Header="현재 탭 닫기(_W)" InputGestureText="Ctrl+W" Click="CloseTab_Click" />
+                        <MenuItem Header="모든 탭 닫기" InputGestureText="Ctrl+Shift+W" Click="CloseAllTabs_Click" />
+                        <MenuItem Header="끝내기(_X)" Click="Exit_Click" />
+                    </MenuItem>
+                    <MenuItem Header="편집(_E)">
+                        <MenuItem x:Name="UndoMenuItem" Header="실행 취소" InputGestureText="Ctrl+Z" Click="Undo_Click" />
+                        <MenuItem x:Name="RedoMenuItem" Header="다시 실행" InputGestureText="Ctrl+Y" Click="Redo_Click" />
+                        <Separator />
+                        <MenuItem Header="모두 선택" InputGestureText="Ctrl+A" Click="SelectAll_Click" />
+                        <Separator />
+                        <MenuItem Header="찾기" InputGestureText="Ctrl+F" Click="Find_Click" />
+                        <MenuItem Header="바꾸기" InputGestureText="Ctrl+H" Click="Replace_Click" />
+                        <MenuItem Header="다음 검색 결과" InputGestureText="F3" Click="FindNext_Click" />
+                        <MenuItem Header="이전 검색 결과" InputGestureText="Shift+F3" Click="FindPrevious_Click" />
+                        <MenuItem Header="줄 번호로 이동…" InputGestureText="Ctrl+G" Click="GoToLine_Click" />
+                    </MenuItem>
+                    <MenuItem Header="보기(_V)">
+                        <MenuItem x:Name="ToolsMenuItem" Header="검색·정리 패널" IsCheckable="True" IsChecked="True" Click="ToggleTools_Click" />
+                        <MenuItem x:Name="ResultsMenuItem" Header="결과 패널" IsCheckable="True" IsChecked="False" Click="ToggleResults_Click" />
+                        <MenuItem x:Name="SplitDocumentsMenuItem" Header="문서 좌우 분할" IsCheckable="True" Click="ToggleDocumentSplit_Click" />
+                        <MenuItem x:Name="WordWrapMenuItem" Header="자동 줄바꿈" IsCheckable="True" Click="WordWrap_Click" ToolTip="표시만 줄바꿈하며 파일 내용은 바꾸지 않습니다." />
+                        <Separator />
+                        <MenuItem Header="글꼴 및 크기…" Click="OpenFontOptions_Click"/>
+                        <MenuItem x:Name="ThemeMenu" Header="색상 테마" />
+                        <MenuItem Header="글자 확대" InputGestureText="Ctrl++" Click="ZoomIn_Click" />
+                        <MenuItem Header="글자 축소" InputGestureText="Ctrl+-" Click="ZoomOut_Click" />
+                        <MenuItem Header="글자 크기 초기화 (15pt)" InputGestureText="Ctrl+0" Click="ZoomReset_Click" />
+                    </MenuItem>
+                    <MenuItem Header="도구(_T)">
+                        <MenuItem Header="텍스트 정리" Click="ShowTextTools_Click"/>
+                        <MenuItem Header="즐겨찾기 편집" x:Name="EditFavoritesMenu"/>
+                        <Separator/>
+                        <MenuItem Header="비교/병합 창 열기" Click="OpenDiff_Click"/>
+                        <MenuItem Header="매크로 창 열기" Click="OpenMacro_Click"/>
+                    </MenuItem>
+                    <MenuItem Header="도움말(_H)" Click="Help_Click" />
+                </Menu>
+                <StackPanel x:Name="PrimaryToolbarPanel" Grid.Column="1" Orientation="Horizontal">
+                    <Border Style="{StaticResource ToolbarDivider}"/>
+                    <Button Style="{StaticResource ToolbarIconButton}" Content="새 문서" ToolTip="새 문서 (Ctrl+N)" Click="New_Click"
+                            Tag="M3,2 H9 L13,6 V14 H3 Z M9,2 V6 H13 M6,10 H10 M8,8 V12"/>
+                    <Button Style="{StaticResource ToolbarIconButton}" Content="열기" ToolTip="파일 열기 (Ctrl+O)" Click="Open_Click"
+                            Tag="M1.5,13 V3 H6 L7.5,5 H13 V7 M1.5,13 L4,7 H15 L12.5,13 Z"/>
+                    <Button Style="{StaticResource ToolbarIconButton}" Content="저장" ToolTip="저장 (Ctrl+S)" Click="Save_Click"
+                            Tag="M2,2 H11 L14,5 V14 H2 Z M5,2 V6 H10 V2 M5,14 V9 H11 V14"/>
+                    <Border Style="{StaticResource ToolbarDivider}"/>
+                    <Button x:Name="UndoButton" Style="{StaticResource ToolbarIconButton}" Content="실행 취소"
+                            ToolTip="실행 취소 (Ctrl+Z)" Click="Undo_Click" Tag="M5,3 L1.5,6.5 L5,10 M2,6.5 H9 Q14,6.5 14,12.5"/>
+                    <Button x:Name="RedoButton" Style="{StaticResource ToolbarIconButton}" Content="다시 실행"
+                            ToolTip="다시 실행 (Ctrl+Y)" Click="Redo_Click" Tag="M11,3 L14.5,6.5 L11,10 M14,6.5 H7 Q2,6.5 2,12.5"/>
+                    <Border Style="{StaticResource ToolbarDivider}"/>
+                    <ToggleButton x:Name="ToolsToggleButton" AutomationProperties.Name="검색·정리" Style="{StaticResource ToolbarToggle}"
+                                  IsChecked="True" ToolTip="검색·정리 패널 표시/숨기기 (검색 Ctrl+F, 치환 Ctrl+H)" Click="ToggleToolsButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource ToolbarGlyph}" Data="M11.5,6.5 A5,5 0 1 1 1.5,6.5 A5,5 0 1 1 11.5,6.5 M10.2,10.2 L14.5,14.5"/>
+                            <TextBlock x:Name="SearchToolbarLabel" Text="검색·정리" Margin="5,0,0,0"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton x:Name="DiffToggleButton" AutomationProperties.Name="비교/병합" Style="{StaticResource ToolbarToggle}"
+                                  ToolTip="비교/병합 창 표시·숨기기 (작업 유지)" Click="ToggleDiff_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource ToolbarGlyph}" Data="M1.5,2.5 H14.5 V13.5 H1.5 Z M8,2.5 V13.5 M4,6 H5.5 M10.5,9 H12"/>
+                            <TextBlock x:Name="DiffToolbarLabel" Text="비교/병합" Margin="5,0,0,0"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton x:Name="MacroToggleButton" AutomationProperties.Name="매크로" Style="{StaticResource ToolbarToggle}"
+                                  ToolTip="매크로 창 표시·숨기기 (작업 유지)" Click="ToggleMacro_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource ToolbarGlyph}" Data="M3,2 H10 M3,6 H7 M3,10 H5 M9,6 L14.5,10 L9,14 Z"/>
+                            <TextBlock x:Name="MacroToolbarLabel" Text="매크로" Margin="5,0,0,0"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <Border Style="{StaticResource ToolbarDivider}"/>
                 </StackPanel>
-                <Grid x:Name="FavoriteToolbarHost" Grid.Column="1" ClipToBounds="True" Margin="4,0">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel x:Name="FavoriteToolsPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" />
-                    <Button x:Name="FavoriteOverflowButton" Grid.Column="1" Content="즐겨찾기 ▾" Height="26" Padding="8,2" ToolTip="화면에 표시되지 않은 즐겨찾기 도구" Click="FavoriteOverflow_Click" Visibility="Collapsed"/>
-                    <Button x:Name="FavoriteToolsEditButton" Grid.Column="2" Content="☆ 편집" Height="26" Padding="8,2" ToolTip="즐겨찾기 고정·해제" Click="FavoriteToolsEdit_Click" />
+                <Grid x:Name="FavoriteToolbarHost" Grid.Column="2" ClipToBounds="True" Margin="0,0,4,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <Button x:Name="FavoriteOverflowButton" Style="{StaticResource ToolbarAction}" Padding="4,1" AutomationProperties.Name="즐겨찾기"
+                            ToolTip="즐겨찾기 목록 및 편집" Click="FavoriteOverflow_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource ToolbarGlyph}" Data="M8,1.3 L10.1,5.6 L14.9,6.3 L11.4,9.6 L12.2,14.4 L8,12.1 L3.8,14.4 L4.6,9.6 L1.1,6.3 L5.9,5.6 Z"/>
+                            <Path Style="{StaticResource ToolbarGlyph}" Width="8" Data="M1,7 L4,10 L7,7" Margin="3,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel x:Name="FavoriteToolsPanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"/>
                 </Grid>
-                <StackPanel x:Name="ToolbarFontPanel" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <TextBlock Text="글꼴" Margin="8,0,5,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                    <ComboBox x:Name="FontFamilyCombo" Width="150" Height="26" IsEditable="True" IsTextSearchEnabled="True"
-                              ToolTip="설치된 글꼴 검색" SelectionChanged="FontFamilyCombo_SelectionChanged" LostKeyboardFocus="FontFamilyCombo_LostKeyboardFocus" />
-                    <TextBlock Text="크기" Margin="8,0,5,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
-                    <ComboBox x:Name="FontSizeCombo" Width="64" Height="26" IsEditable="True" ToolTip="6~72pt 정수 입력" LostKeyboardFocus="FontSize_LostFocus" PreviewKeyDown="FontSize_KeyDown" SelectionChanged="FontSizeCombo_SelectionChanged">
-                        <ComboBoxItem Content="6"/><ComboBoxItem Content="8"/><ComboBoxItem Content="9"/><ComboBoxItem Content="10"/><ComboBoxItem Content="11"/><ComboBoxItem Content="12"/><ComboBoxItem Content="14"/><ComboBoxItem Content="15"/><ComboBoxItem Content="16"/><ComboBoxItem Content="18"/><ComboBoxItem Content="20"/><ComboBoxItem Content="24"/><ComboBoxItem Content="28"/><ComboBoxItem Content="36"/><ComboBoxItem Content="48"/><ComboBoxItem Content="60"/><ComboBoxItem Content="72"/>
-                    </ComboBox>
-                    <Button Content="◐" ToolTip="다음 색상 테마" Click="ToggleTheme_Click" />
-                </StackPanel>
-                <StackPanel x:Name="ToolbarOverflowPanel" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed">
-                    <Button x:Name="ToolbarOverflowButton" Content="글꼴 · 크기 ⋯" Height="26" ToolTip="글꼴과 크기 설정" Click="ToolbarOverflowButton_Click" />
-                    <Button Content="◐" Height="26" ToolTip="다음 색상 테마" Click="ToggleTheme_Click" />
-                    <Popup x:Name="ToolbarOverflowPopup" PlacementTarget="{Binding ElementName=ToolbarOverflowButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
-                        <Border Padding="10" Margin="0,4,0,0" CornerRadius="6" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                            <StackPanel Width="230">
-                                <TextBlock Text="글꼴" Margin="0,0,0,4" Foreground="{DynamicResource MutedBrush}" />
-                                <ComboBox x:Name="OverflowFontFamilyCombo" Height="26" IsEditable="True" IsTextSearchEnabled="True"
-                                          ToolTip="설치된 글꼴 검색" SelectionChanged="OverflowFontFamilyCombo_SelectionChanged" LostKeyboardFocus="OverflowFontFamilyCombo_LostKeyboardFocus" />
-                                <TextBlock Text="크기" Margin="0,8,0,4" Foreground="{DynamicResource MutedBrush}" />
-                                <ComboBox x:Name="OverflowFontSizeCombo" Height="26" IsEditable="True" ToolTip="6~72pt 정수 입력" LostKeyboardFocus="FontSize_LostFocus" PreviewKeyDown="FontSize_KeyDown" SelectionChanged="OverflowFontSizeCombo_SelectionChanged">
+                <StackPanel x:Name="AppearanceToolbarPanel" Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <ToggleButton x:Name="FontOptionsButton" Style="{StaticResource ToolbarToggle}" AutomationProperties.Name="글꼴 및 크기"
+                                  ToolTip="글꼴 및 크기 설정" IsChecked="{Binding IsOpen, ElementName=FontOptionsPopup, Mode=TwoWay}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Aa" FontWeight="SemiBold" FontSize="14"/>
+                            <TextBlock x:Name="FontSizeLabel" Margin="5,0" Foreground="{DynamicResource MutedBrush}"/>
+                            <Path Style="{StaticResource ToolbarGlyph}" Width="8" Data="M1,7 L4,10 L7,7"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <Button Content="다음 색상 테마" Style="{StaticResource ToolbarIconButton}"
+                            Tag="M14.5,8 A6.5,6.5 0 1 1 1.5,8 A6.5,6.5 0 1 1 14.5,8 Z M8,1.5 V14.5 M10.4,3 V13 M12.5,4.5 V11.5"
+                            ToolTip="다음 색상 테마" Click="ToggleTheme_Click"/>
+                    <Popup x:Name="FontOptionsPopup" PlacementTarget="{Binding ElementName=FontOptionsButton}" Placement="Bottom"
+                           StaysOpen="False" AllowsTransparency="True" Opened="FontOptions_Opened">
+                        <Border Padding="12" Margin="0,3,0,0" CornerRadius="6" Background="{DynamicResource SurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" KeyDown="FontOptions_KeyDown">
+                            <StackPanel Width="232" KeyboardNavigation.TabNavigation="Cycle">
+                                <TextBlock Text="글꼴" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="FontFamilyCombo" Height="28" IsEditable="True" IsTextSearchEnabled="True"
+                                          AutomationProperties.Name="글꼴" ToolTip="설치된 글꼴 검색" SelectionChanged="FontFamilyCombo_SelectionChanged"
+                                          LostKeyboardFocus="FontFamilyCombo_LostKeyboardFocus"/>
+                                <TextBlock Text="글자 크기 (pt)" Margin="0,8,0,4"/>
+                                <ComboBox x:Name="FontSizeCombo" Height="28" IsEditable="True" AutomationProperties.Name="글자 크기"
+                                          ToolTip="6~72pt 정수 입력" LostKeyboardFocus="FontSize_LostFocus" PreviewKeyDown="FontSize_KeyDown"
+                                          SelectionChanged="FontSizeCombo_SelectionChanged">
                                     <ComboBoxItem Content="6"/><ComboBoxItem Content="8"/><ComboBoxItem Content="9"/><ComboBoxItem Content="10"/><ComboBoxItem Content="11"/><ComboBoxItem Content="12"/><ComboBoxItem Content="14"/><ComboBoxItem Content="15"/><ComboBoxItem Content="16"/><ComboBoxItem Content="18"/><ComboBoxItem Content="20"/><ComboBoxItem Content="24"/><ComboBoxItem Content="28"/><ComboBoxItem Content="36"/><ComboBoxItem Content="48"/><ComboBoxItem Content="60"/><ComboBoxItem Content="72"/>
                                 </ComboBox>
                             </StackPanel>
@@ -202,6 +280,42 @@
                     </Popup>
                 </StackPanel>
             </Grid>
+        </Border>
+
+        <Border DockPanel.Dock="Bottom" Padding="8,1" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <TextBlock x:Name="CaretStatus" Text="줄 1, 열 1"/>
+                    <Border Style="{StaticResource ToolbarDivider}"/>
+                    <TextBlock x:Name="LineCountStatus" Text="1줄"/>
+                    <Border Style="{StaticResource ToolbarDivider}"/>
+                    <Button Style="{StaticResource ToolbarAction}" ToolTip="저장 인코딩 변경 / 다른 인코딩으로 다시 열기" Click="EncodingStatus_Click">
+                        <TextBlock x:Name="EncodingStatus" Text="UTF-8"/>
+                    </Button>
+                    <TextBlock x:Name="NewLineStatus" Text="CRLF" Margin="4,0,0,0"/>
+                    <Border Style="{StaticResource ToolbarDivider}"/>
+                    <ToggleButton x:Name="SyncFilesMenuItem" Style="{StaticResource ToolbarToggle}" Height="23"
+                                  AutomationProperties.Name="파일 변경 모니터링" Click="SyncFiles_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Margin="0,0,5,0" Stroke="{DynamicResource MutedBrush}">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsChecked, ElementName=SyncFilesMenuItem}" Value="True">
+                                                <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock x:Name="MonitorStatusLabel" Text="파일 감시 꺼짐"/>
+                        </StackPanel>
+                    </ToggleButton>
+                </StackPanel>
+                <TextBlock x:Name="StatusMessage" Text="준비" Margin="0,0,8,0" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            </DockPanel>
         </Border>
 
         <Grid x:Name="MainContentGrid">

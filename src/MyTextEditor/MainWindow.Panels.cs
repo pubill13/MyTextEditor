@@ -8,6 +8,7 @@ using Button = System.Windows.Controls.Button;
 using ComboBox = System.Windows.Controls.ComboBox;
 using TextBox = System.Windows.Controls.TextBox;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using Size = System.Windows.Size;
 
 namespace MyTextEditor;
 
@@ -35,8 +36,10 @@ public partial class MainWindow
         FavoriteToolbarHost.SizeChanged += (_, _) => UpdateFavoriteOverflow();
         MainContentGrid.SizeChanged += (_, e) =>
         {
-            if (e.WidthChanged) ToolColumn.MaxWidth = Math.Max(280, e.NewSize.Width - 240 - 5);
+            if (!e.WidthChanged) return;
+            ToolColumn.MaxWidth = Math.Max(280, e.NewSize.Width - 240 - 5);
         };
+        SizeChanged += (_, e) => { if (e.WidthChanged) UpdateToolbarLayout(); };
         Loaded += (_, _) => UpdateToolbarLayout();
     }
 
@@ -138,58 +141,43 @@ public partial class MainWindow
         ShowSearchInput();
     }
 
-    private void UpdateFavoriteOverflow()
+    private void ShowTextTools_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || FavoriteToolbarHost is null) return;
-        FavoriteOverflowButton.Visibility = Visibility.Visible;
-        FavoriteOverflowButton.Measure(new System.Windows.Size(double.PositiveInfinity, 32));
-        FavoriteToolsEditButton.Measure(new System.Windows.Size(double.PositiveInfinity, 32));
-        double available = Math.Max(0, FavoriteToolbarHost.ActualWidth - FavoriteToolsEditButton.DesiredSize.Width - FavoriteOverflowButton.DesiredSize.Width - 12);
-        var overflow = false;
-        foreach (var button in FavoriteToolsPanel.Children.OfType<Button>())
-        {
-            button.Visibility = Visibility.Visible;
-            button.Measure(new System.Windows.Size(double.PositiveInfinity, 32));
-            var width = button.DesiredSize.Width;
-            if (overflow || width > available) { button.Visibility = Visibility.Collapsed; overflow = true; }
-            else available -= width;
-        }
-        FavoriteOverflowButton.IsEnabled = _settings.FavoriteToolIds.Count > 0;
+        SetToolsVisible(true);
+        ToolTabs.SelectedIndex = 1;
     }
 
     private void UpdateToolbarLayout()
     {
         if (!IsLoaded) return;
-        var unlimited = new System.Windows.Size(double.PositiveInfinity, 40);
-        var decorations = new FrameworkElement[] { FileToolbarSeparator, ToolsToolbarSeparator, ExtraToolsLabel, UndoToolbarSeparator };
-        foreach (var decoration in decorations) decoration.Visibility = Visibility.Visible;
-        PrimaryToolbarPanel.Measure(unlimited);
-        ToolbarFontPanel.Visibility = Visibility.Visible;
-        ToolbarFontPanel.Measure(unlimited);
-        ToolbarOverflowPanel.Visibility = Visibility.Visible;
-        ToolbarOverflowPanel.Measure(unlimited);
-        FavoriteOverflowButton.Measure(unlimited);
-        FavoriteToolsEditButton.Measure(unlimited);
-        var commandWidth = PrimaryToolbarPanel.DesiredSize.Width +
-            FavoriteOverflowButton.DesiredSize.Width + FavoriteToolsEditButton.DesiredSize.Width + 24;
-        var available = Math.Min(MainToolbarGrid.ActualWidth, Math.Max(0, ActualWidth - 16));
-        var overflow = available < commandWidth + ToolbarFontPanel.DesiredSize.Width;
-        var wrap = overflow && available < commandWidth + ToolbarOverflowPanel.DesiredSize.Width;
-        foreach (var decoration in decorations) decoration.Visibility = wrap ? Visibility.Collapsed : Visibility.Visible;
-        Grid.SetColumnSpan(PrimaryToolbarPanel, wrap ? 3 : 1);
-        Grid.SetRow(FavoriteToolbarHost, wrap ? 1 : 0);
-        Grid.SetColumn(FavoriteToolbarHost, wrap ? 0 : 1);
-        Grid.SetColumnSpan(FavoriteToolbarHost, wrap ? 2 : 1);
-        Grid.SetRow(ToolbarOverflowPanel, wrap ? 1 : 0);
-        ToolbarFontPanel.Visibility = overflow ? Visibility.Collapsed : Visibility.Visible;
-        ToolbarOverflowPanel.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
-        if (!overflow) ToolbarOverflowPopup.IsOpen = false;
+        // Use the window width so expanding a caption cannot change its own breakpoint.
+        SearchToolbarLabel.Visibility = ActualWidth >= 810 ? Visibility.Visible : Visibility.Collapsed;
+        DiffToolbarLabel.Visibility = MacroToolbarLabel.Visibility =
+            ActualWidth >= 920 ? Visibility.Visible : Visibility.Collapsed;
         UpdateFavoriteOverflow();
+    }
+
+    private void UpdateFavoriteOverflow()
+    {
+        if (!IsLoaded) return;
+        var available = FavoriteToolbarHost.ActualWidth - FavoriteOverflowButton.DesiredSize.Width;
+        var unlimited = new Size(double.PositiveInfinity, MainToolbarGrid.Height);
+        foreach (var button in FavoriteToolsPanel.Children.OfType<Button>())
+        {
+            button.Visibility = Visibility.Visible;
+            button.Measure(unlimited);
+            available -= button.DesiredSize.Width;
+            if (available < 0) button.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void FavoriteOverflow_Click(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu();
+        var menu = new ContextMenu
+        {
+            PlacementTarget = FavoriteOverflowButton,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
         foreach (var id in _settings.FavoriteToolIds)
         {
             if (TextTools.FirstOrDefault(tool => tool.Id == id) is not { } tool) continue;
@@ -197,7 +185,10 @@ public partial class MainWindow
             item.Click += FavoriteTool_Click;
             menu.Items.Add(item);
         }
-        menu.PlacementTarget = FavoriteOverflowButton;
+        if (menu.HasItems) menu.Items.Add(new Separator());
+        var edit = new MenuItem { Header = "즐겨찾기 편집" };
+        PopulateFavoriteChoices(edit);
+        menu.Items.Add(edit);
         menu.IsOpen = true;
     }
 }

@@ -119,7 +119,7 @@ internal static class Ux198Verification
                     var tab = (TabItem)tabs.ItemContainerGenerator.ContainerFromItem(Current(window));
                     Check(tab.ActualHeight == 28, "Document header height drifted");
                     var toolbarHeight = Field<Grid>(window, "MainToolbarGrid").ActualHeight;
-                    Check(toolbarHeight <= (width == window.MinWidth ? 64 : 34), "Main toolbar exceeded its available rows");
+                    Check(toolbarHeight <= 34, "Main toolbar wrapped to multiple rows");
                 }
             }
             Console.WriteLine("PASS v1.9.9 native typing: initial/Ctrl+N/toolbar/multiple/duplicate file focus and load-time focus cancellation; compact main toolbar/document tabs across five palettes and two widths");

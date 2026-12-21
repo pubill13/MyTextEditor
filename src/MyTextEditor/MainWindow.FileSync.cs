@@ -53,7 +53,7 @@ public partial class MainWindow
 
     private void InitializeFileSync()
     {
-        SyncFilesMenuItem.IsChecked = _settings.AutoReloadFiles;
+        UpdateMonitoringControls();
         _fileSyncTimer.Tick += FileSyncTimer_Tick;
         Closed += (_, _) => StopFileSync();
         if (_settings.AutoReloadFiles) _fileSyncTimer.Start();
@@ -99,7 +99,9 @@ public partial class MainWindow
 
     private void SyncFiles_Click(object sender, RoutedEventArgs e)
     {
-        _settings.AutoReloadFiles = SyncFilesMenuItem.IsChecked == true;
+        _settings.AutoReloadFiles = ReferenceEquals(sender, MonitorFileMenuItem)
+            ? MonitorFileMenuItem.IsChecked : SyncFilesMenuItem.IsChecked == true;
+        UpdateMonitoringControls();
         _fileSyncGeneration++;
         if (_settings.AutoReloadFiles)
         {
@@ -115,6 +117,12 @@ public partial class MainWindow
         StatusMessage.Text = _settings.AutoReloadFiles
             ? "파일 변경 모니터링 ON · 새로운 외부 변경마다 반영 여부를 한 번 확인합니다."
             : "파일 변경 모니터링 OFF";
+    }
+
+    private void UpdateMonitoringControls()
+    {
+        SyncFilesMenuItem.IsChecked = MonitorFileMenuItem.IsChecked = _settings.AutoReloadFiles;
+        MonitorStatusLabel.Text = _settings.AutoReloadFiles ? "파일 감시 켜짐" : "파일 감시 꺼짐";
     }
 
     private async void FileSyncTimer_Tick(object? sender, EventArgs e) => await PollFileChangesAsync();

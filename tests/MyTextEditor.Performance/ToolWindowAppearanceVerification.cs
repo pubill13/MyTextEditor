@@ -66,7 +66,7 @@ internal static class ToolWindowAppearanceVerification
             foreach (var size in new[] { 6d, 15d, 72d })
             {
                 Call(first.Owner, "ApplyEditorFont", "Consolas");
-                Call(first.Owner, "ApplyEditorFontSize", size, Field<ComboBox>(first.Owner, "FontSizeCombo"));
+                Call(first.Owner, "ApplyEditorFontSize", size);
                 first.Macro.Width = first.Macro.MinWidth;
                 first.Macro.Height = first.Macro.MinHeight;
                 Pump();
@@ -115,7 +115,7 @@ internal static class ToolWindowAppearanceVerification
             Field<UserSettings>(owner, "_settings").Diff.FontSize = 11;
             owner.Show(); Pump();
             Call(owner, "ApplyTheme", theme);
-            Call(owner, "ApplyEditorFontSize", size, Field<ComboBox>(owner, "FontSizeCombo"));
+            Call(owner, "ApplyEditorFontSize", size);
             Call(owner, "OpenMacro_Click", owner, new RoutedEventArgs());
             var macro = Field<MacroWindow>(owner, "_macroWindow");
             var diff = (DiffWorkspaceWindow)Call(owner, "EnsureDiffWorkspace")!;
@@ -149,15 +149,8 @@ internal static class ToolWindowAppearanceVerification
             draft.Steps.Add(new MacroStep { Operation = MacroOperation.TrimWhitespace });
             name.Text = "shortcut save verification";
             name.Focus(); Pump();
-            try
-            {
-                keybd_event(0x11, 0, 0, UIntPtr.Zero); Thread.Sleep(30); Pump();
-                keybd_event(0x53, 0, 0, UIntPtr.Zero); Thread.Sleep(30); Pump();
-            }
-            finally
-            {
-                keybd_event(0x53, 0, 2, UIntPtr.Zero); keybd_event(0x11, 0, 2, UIntPtr.Zero); Thread.Sleep(30); Pump();
-            }
+            Check(name.IsKeyboardFocused, "Macro name did not acquire focus");
+            TestKeyboard.Press(System.Windows.Input.Key.S, System.Windows.Input.Key.LeftCtrl);
             Check(File.Exists(path) && store.Load().Single().Name == name.Text && !macro.HasUnsavedChanges,
                 "Ctrl+S did not save the macro through the focused input");
             name.Text = "dirty close cancellation";
@@ -216,7 +209,6 @@ internal static class ToolWindowAppearanceVerification
     }
 
     private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
-    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint threadId, EnumWindowsCallback callback, IntPtr parameter);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);

@@ -98,12 +98,12 @@ public partial class MainWindow : Window
         ApplyTheme(_settings.Theme);
         LoadInstalledFonts();
         SelectComboItem(FontFamilyCombo, _settings.EditorFontFamily);
-        SelectComboItem(OverflowFontFamilyCombo, _settings.EditorFontFamily);
         SyncFontSizeInputs();
         RestorePanelVisibility();
         BuildRecentFilesMenu();
 
         UpdateConditionSummary();
+        PopulateFavoriteChoices(EditFavoritesMenu);
         RenderFavoriteTools();
         _settingsSaveTimer.Tick += (_, _) => { _settingsSaveTimer.Stop(); SaveSettings(false); };
         _settingsReady = true;
@@ -700,9 +700,9 @@ public partial class MainWindow : Window
             case EditorShortcut.Find: ShowSearchInput(); break;
             case EditorShortcut.Replace: ShowReplaceInput(); break;
             case EditorShortcut.GoToLine: CurrentEditor?.ShowGoToLineDialog(); break;
-            case EditorShortcut.ZoomIn: ApplyEditorFontSize(_settings.EditorFontSize + 1, OverflowFontSizeCombo); break;
-            case EditorShortcut.ZoomOut: ApplyEditorFontSize(_settings.EditorFontSize - 1, OverflowFontSizeCombo); break;
-            case EditorShortcut.ZoomReset: ApplyEditorFontSize(15, OverflowFontSizeCombo); break;
+            case EditorShortcut.ZoomIn: ApplyEditorFontSize(_settings.EditorFontSize + 1); break;
+            case EditorShortcut.ZoomOut: ApplyEditorFontSize(_settings.EditorFontSize - 1); break;
+            case EditorShortcut.ZoomReset: ApplyEditorFontSize(15); break;
             case EditorShortcut.NextDocument: SelectRelativeDocument(1); break;
             case EditorShortcut.PreviousDocument: SelectRelativeDocument(-1); break;
             case EditorShortcut.FindNext: if (UseConditionSearchCheck.IsChecked == true) MoveToSearchResult(1); else FindOccurrence(false); break;
@@ -787,6 +787,7 @@ public partial class MainWindow : Window
         var editor = CurrentEditor;
         var canUndo = editor?.CanUndo == true;
         UndoButton.IsEnabled = UndoMenuItem.IsEnabled = ToolsUndoButton.IsEnabled = PreviewUndoButton.IsEnabled = canUndo;
+        RedoButton.IsEnabled = RedoMenuItem.IsEnabled = editor?.CanRedo == true;
         _macroWindow?.RefreshDocumentState();
         RefreshToolsTarget();
         if (document is null)
@@ -1332,24 +1333,29 @@ public partial class MainWindow : Window
     private void RenderFavoriteTools()
     {
         if (FavoriteToolsPanel is null) return;
+        foreach (MenuItem item in EditFavoritesMenu.Items)
+            item.IsChecked = _settings.FavoriteToolIds.Contains(((ToolDescriptor)item.Tag).Id);
         FavoriteToolsPanel.Children.Clear();
         foreach (var id in _settings.FavoriteToolIds)
         {
             var tool = TextTools.FirstOrDefault(item => item.Id == id);
             if (tool is null) continue;
-            var button = new Button { Content = tool.DisplayName, ToolTip = $"즐겨찾기: {tool.DisplayName}", Height = 26, Padding = new Thickness(8, 2, 8, 2), Tag = tool };
+            var button = new Button
+            {
+                Content = tool.DisplayName, Tag = tool, ToolTip = $"즐겨찾기: {tool.DisplayName}",
+                Style = (Style)FindResource("ToolbarAction")
+            };
             button.Click += FavoriteTool_Click;
             FavoriteToolsPanel.Children.Add(button);
         }
         UpdateFavoriteOverflow();
     }
 
-    private void FavoriteToolsEdit_Click(object sender, RoutedEventArgs e)
+    private void PopulateFavoriteChoices(MenuItem menu)
     {
-        var menu = new ContextMenu();
         foreach (var tool in TextTools)
         {
-            var item = new MenuItem { Header = tool.DisplayName, IsCheckable = true, IsChecked = _settings.FavoriteToolIds.Contains(tool.Id), Tag = tool };
+            var item = new MenuItem { Header = tool.DisplayName, IsCheckable = true, StaysOpenOnClick = true, IsChecked = _settings.FavoriteToolIds.Contains(tool.Id), Tag = tool };
             item.Click += (_, _) =>
             {
                 if (item.IsChecked) { if (!_settings.FavoriteToolIds.Contains(tool.Id)) _settings.FavoriteToolIds.Add(tool.Id); }
@@ -1358,7 +1364,6 @@ public partial class MainWindow : Window
             };
             menu.Items.Add(item);
         }
-        menu.PlacementTarget = FavoriteToolsEditButton; menu.IsOpen = true;
     }
 
     private void FavoriteTool_Click(object sender, RoutedEventArgs e)
@@ -1592,16 +1597,10 @@ public partial class MainWindow : Window
     private void FontSizeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingFontSize || !IsLoaded || FontSizeCombo.SelectedItem is not ComboBoxItem item || !double.TryParse(item.Content?.ToString(), out var size)) return;
-        ApplyEditorFontSize(size, OverflowFontSizeCombo);
+        ApplyEditorFontSize(size);
     }
 
-    private void OverflowFontSizeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncingFontSize || !IsLoaded || OverflowFontSizeCombo.SelectedItem is not ComboBoxItem item || !double.TryParse(item.Content?.ToString(), out var size)) return;
-        ApplyEditorFontSize(size, FontSizeCombo);
-    }
-
-    private void ApplyEditorFontSize(double size, ComboBox counterpart)
+    private void ApplyEditorFontSize(double size)
     {
         size = Math.Clamp(Math.Round(size), 6, 72);
         _settings.EditorFontSize = size;
@@ -1620,14 +1619,6 @@ public partial class MainWindow : Window
 
     private void FontFamilyCombo_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => ApplyEditorFont(FontFamilyCombo.Text);
 
-    private void OverflowFontFamilyCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded) return;
-        ApplyEditorFont((OverflowFontFamilyCombo.SelectedItem as FontChoice)?.FamilyName ?? OverflowFontFamilyCombo.SelectedItem?.ToString());
-    }
-
-    private void OverflowFontFamilyCombo_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => ApplyEditorFont(OverflowFontFamilyCombo.Text);
-
     private void ApplyEditorFont(string? familyName)
     {
         if (string.IsNullOrWhiteSpace(familyName)) return;
@@ -1638,7 +1629,6 @@ public partial class MainWindow : Window
         if (installed is null) return;
         _settings.EditorFontFamily = installed.FamilyName;
         FontFamilyCombo.SelectedItem = installed;
-        OverflowFontFamilyCombo.SelectedItem = installed;
         Resources["EditorFontFamily"] = new FontFamily(installed.FamilyName);
         foreach (var document in Documents) ApplyEditorAppearance(document.Editor);
         ApplyDiffAppearanceToWindows();
@@ -1696,7 +1686,6 @@ public partial class MainWindow : Window
         }
         var orderedFonts = _installedFonts;
         FontFamilyCombo.ItemsSource = orderedFonts;
-        OverflowFontFamilyCombo.ItemsSource = orderedFonts;
         var selected = orderedFonts.FirstOrDefault(item => string.Equals(item.FamilyName, _settings.EditorFontFamily, StringComparison.CurrentCultureIgnoreCase)
             || _settings.EditorFontFamily == "맑은 고딕" && item.FamilyName == "Malgun Gothic")
             ?? orderedFonts.FirstOrDefault(item => item.FamilyName == "Malgun Gothic")
@@ -1709,11 +1698,8 @@ public partial class MainWindow : Window
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateToolbarLayout));
         MarkSettingsDirty();
     }
-
-    private void ToolbarOverflowButton_Click(object sender, RoutedEventArgs e) => ToolbarOverflowPopup.IsOpen = !ToolbarOverflowPopup.IsOpen;
 
     private void AddRecentFile(string filePath)
     {

@@ -47,6 +47,8 @@ internal static class PanelUxVerification
             VerifyInputs(window);
             VerifyPanel(window);
             VerifyEscape(window);
+            Console.WriteLine("PASS panel resize, visibility and Escape focus");
+            VerifyToolbar(window);
             VerifyFavorites(window);
             VerifyLayout(window);
             Console.WriteLine("PASS panel visibility/width, search replacement/focus arbitration, Esc routing, settings JSON and five-theme layouts");
@@ -220,10 +222,10 @@ internal static class PanelUxVerification
                 var caption = Descendants<TextBlock>(search).Single();
                 Check(((SolidColorBrush)caption.Foreground).Color == ((SolidColorBrush)search.Foreground).Color,
                     $"Primary action caption lost its contrast: {palette.Id}");
-                var edit = Field<Button>(window, "FavoriteToolsEditButton");
+                var edit = Field<Button>(window, "FavoriteOverflowButton");
                 var host = Field<Grid>(window, "FavoriteToolbarHost");
                 Check(edit.TranslatePoint(new Point(), host).X + edit.ActualWidth <= host.ActualWidth + 1,
-                    $"Favorite edit button clipped at {width}/{palette.Id}");
+                    $"Favorites menu clipped at {width}/{palette.Id}");
                 if (width == 1040) Capture(window, palette.Id + "-find");
                 Field<CheckBox>(window, "UseConditionSearchCheck").IsChecked = true;
                 window.UpdateLayout(); Pump();
@@ -238,7 +240,7 @@ internal static class PanelUxVerification
                 Point before = search.TranslatePoint(new Point(), window);
                 scroll.ScrollToBottom(); Pump();
                 Check(Math.Abs(search.TranslatePoint(new Point(), window).Y - before.Y) < 1, "Search button moved when scrolling");
-                foreach (var button in Descendants<ButtonBase>(window).Where(button => button.IsVisible && button.Content is string label && new[] { "새 문서", "열기", "저장", "검색·정리", "실행 취소", "찾기", "즐겨찾기 ▾" }.Contains(label)))
+                foreach (var button in Descendants<ButtonBase>(window).Where(button => button.IsVisible && button.Content is string label && new[] { "새 문서", "열기", "저장", "실행 취소", "다시 실행", "찾기" }.Contains(label)))
                 {
                     Point position = button.TranslatePoint(new Point(), window);
                     Check(position.X >= -1 && position.Y >= -1 && position.X + button.ActualWidth <= window.ActualWidth + 1 && position.Y + button.ActualHeight <= window.ActualHeight + 1, $"Primary command clipped: {button.Content} at {width}/{palette.Id}");
@@ -283,6 +285,75 @@ internal static class PanelUxVerification
         return (Math.Max(foreground, background) + 0.05) / (Math.Min(foreground, background) + 0.05);
     }
 
+    private static void VerifyToolbar(MainWindow window)
+    {
+        var bar = Field<Grid>(window, "MainToolbarGrid");
+        var menu = Field<System.Windows.Controls.Menu>(window, "MainMenu");
+        var status = Field<ToggleButton>(window, "SyncFilesMenuItem");
+        var fileCommand = Field<MenuItem>(window, "MonitorFileMenuItem");
+        var settings = Field<UserSettings>(window, "_settings");
+        var documentArea = Field<Grid>(window, "MainContentGrid");
+        Check(bar.IsAncestorOf(menu) && !bar.IsAncestorOf(status), "Menu must share the toolbar and monitoring must stay in the status area");
+        fileCommand.IsChecked = !fileCommand.IsChecked;
+        fileCommand.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Check(settings.AutoReloadFiles == fileCommand.IsChecked && status.IsChecked == fileCommand.IsChecked,
+            "File menu did not synchronize monitoring with the status bar");
+        status.IsChecked = !status.IsChecked;
+        status.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Check(status.IsChecked == fileCommand.IsChecked && status.IsChecked == settings.AutoReloadFiles,
+            "Status bar did not synchronize monitoring with the file menu");
+        var message = Field<TextBlock>(window, "StatusMessage");
+        var original = message.Text;
+        message.Text = new string('가', 400);
+        foreach (var palette in ThemePalette.All)
+        {
+            Call(window, "ApplyTheme", palette.Id);
+            foreach (var width in new[] { window.MinWidth, 800d, 810d, 919d, 920d, 1040d, 1380d, 1920d })
+            {
+                window.Width = width; window.Height = 720; window.UpdateLayout(); Pump();
+                string detail = $"{palette.Id}/{width}";
+                var root = (FrameworkElement)window.Content;
+                if (width is 720 or 1380 && palette.Id is "Light" or "Dark")
+                {
+                    var longMessage = message.Text;
+                    message.Text = original; window.UpdateLayout();
+                    Capture(window, palette.Id + "-header", (int)width);
+                    message.Text = longMessage; window.UpdateLayout();
+                }
+                Check(bar.ActualHeight <= 34 && documentArea.TranslatePoint(new Point(), root).Y <= 36,
+                    $"Menu and toolbar did not fit on one row: {detail}");
+                Check(status.IsVisible && status.TranslatePoint(new Point(), root).X + status.ActualWidth <= root.ActualWidth + 1,
+                    $"Monitoring control clipped by a long status message: {detail}");
+                var buttons = Descendants<ButtonBase>(bar).Where(b => b.IsVisible).OrderBy(b => b.TranslatePoint(new Point(), bar).X).ToList();
+                var right = menu.TranslatePoint(new Point(), bar).X + menu.ActualWidth;
+                foreach (var button in buttons)
+                {
+                    var pos = button.TranslatePoint(new Point(), bar);
+                    Check(pos.X >= right - 1 && pos.Y >= -1 && pos.X + button.ActualWidth <= bar.ActualWidth + 1 &&
+                          pos.Y + button.ActualHeight <= bar.ActualHeight + 1 && button.ActualWidth >= 26,
+                          $"Clipped or overlapping toolbar action {button.Name} at {detail} x={pos.X} y={pos.Y} size={button.ActualWidth}x{button.ActualHeight} previousRight={right} bar={bar.ActualWidth}");
+                    right = pos.X + button.ActualWidth;
+                }
+                Check(buttons.Count >= 11 && buttons.Contains(Field<Button>(window, "FavoriteOverflowButton")),
+                    $"Missing toolbar actions at {detail}");
+                Check(Descendants<System.Windows.Shapes.Path>(bar).Where(p => p.IsVisible && p.Data is not null).Count() >= 12,
+                    $"Toolbar action glyphs missing at {detail}");
+            }
+        }
+        message.Text = original;
+        var font = Field<ToggleButton>(window, "FontOptionsButton");
+        var popup = Field<Popup>(window, "FontOptionsPopup");
+        font.SetCurrentValue(ToggleButton.IsCheckedProperty, true); Pump();
+        Check(popup.IsOpen && Field<ComboBox>(window, "FontFamilyCombo").IsVisible, "Font options did not open");
+        var size = Field<ComboBox>(window, "FontSizeCombo");
+        size.Text = "23";
+        Call(window, "CommitFontSize", size);
+        Check(settings.EditorFontSize == 23 && Field<TextBlock>(window, "FontSizeLabel").Text == "23", "Font size did not update");
+        popup.IsOpen = false; Pump();
+        Check(font.IsChecked == false, "Font button stayed active after popup closed");
+        Console.WriteLine("PASS one-row menu and tools at 720–1920 DIP in five themes, file monitoring and font options");
+    }
+
     private static void VerifyFavorites(MainWindow window)
     {
         var tools = (ToolDescriptor[])typeof(MainWindow).GetField("TextTools", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
@@ -302,13 +373,33 @@ internal static class PanelUxVerification
         Check(openedMenu is not null && openedMenu.IsOpen, "Favorites overflow did not open");
         try
         {
-            var items = openedMenu.Items.Cast<MenuItem>().ToArray();
+            var edit = openedMenu.Items.OfType<MenuItem>().Single(item => item.HasItems);
+            Check(edit.Items.Count == tools.Length, "Favorites editor must include every tool");
+            var items = openedMenu.Items.OfType<MenuItem>().Where(item => item.Tag is ToolDescriptor).ToArray();
             Check(items.Select(item => (item.Tag as ToolDescriptor)?.Id).SequenceEqual(settings.FavoriteToolIds), "Overflow omitted or reordered pinned favorites");
             Check(items.All(item => item.IsEnabled), "An overflow favorite is not reachable");
             var replace = items.Single(item => (item.Tag as ToolDescriptor)?.Id == TextToolIds.Replace);
             openedMenu.IsOpen = false;
             replace.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
             Check(Field<System.Windows.Controls.TabControl>(window, "ToolTabs").SelectedIndex == 1 && Field<TextBox>(window, "ReplaceFromBox").IsKeyboardFocused, "Overflow favorite did not open and focus the selected tool");
+        }
+        finally { openedMenu.IsOpen = false; }
+        settings.FavoriteToolIds.Clear();
+        Call(window, "RenderFavoriteTools"); Pump();
+        Call(window, "FavoriteOverflow_Click", overflow, new RoutedEventArgs()); Pump();
+        try
+        {
+            Check(openedMenu.IsOpen && openedMenu.Items.Count == 1, "Empty favorites must still offer editing");
+            var edit = (MenuItem)openedMenu.Items[0];
+            var choice = (MenuItem)edit.Items[0];
+            choice.IsChecked = true;
+            choice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
+            var mainChoice = (MenuItem)Field<MenuItem>(window, "EditFavoritesMenu").Items[0];
+            Check(mainChoice.IsChecked && settings.FavoriteToolIds.SequenceEqual(new[] { tools[0].Id }),
+                "Adding a favorite did not synchronize the Tools menu");
+            mainChoice.IsChecked = false;
+            mainChoice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
+            Check(settings.FavoriteToolIds.Count == 0, "Tools menu could not remove the last favorite");
         }
         finally { openedMenu.IsOpen = false; }
         Console.WriteLine($"PASS all {tools.Length} pinned tools reachable in order from narrow-toolbar overflow");
@@ -352,14 +443,14 @@ internal static class PanelUxVerification
         }
     }
 
-    private static void Capture(Window window, string theme)
+    private static void Capture(Window window, string theme, int width = 1040)
     {
         string directory = System.IO.Path.GetFullPath("artifacts/panel-ux/visual");
         System.IO.Directory.CreateDirectory(directory);
         var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(window);
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var stream = System.IO.File.Create(System.IO.Path.Combine(directory, $"panel-{theme}-1040-wpf.png"));
+        using var stream = System.IO.File.Create(System.IO.Path.Combine(directory, $"panel-{theme}-{width}-wpf.png"));
         encoder.Save(stream);
     }
 }
